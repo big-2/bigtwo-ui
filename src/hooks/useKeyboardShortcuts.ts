@@ -1,10 +1,5 @@
 import { useEffect, useRef } from "react";
 
-interface KeyboardState {
-    currentKey: string | null;
-    isHolding: boolean;
-}
-
 interface UseKeyboardShortcutsOptions {
     onRankKey: (rank: string) => void;
     onArrowKey: (direction: "left" | "right", heldRank: string | null) => void;
@@ -15,7 +10,6 @@ interface UseKeyboardShortcutsOptions {
     onBackspace: () => void;
     onPass: () => void;
     onEscape: () => void;
-    isEnabled: boolean; // Only enable on desktop
     isCurrentTurn: boolean; // Only allow actions during player's turn
     gameWon: boolean; // Disable when game is won
     canPass: boolean; // Can pass (requires lastPlayedCards.length > 0)
@@ -43,19 +37,8 @@ const KEY_TO_RANK: Record<string, string> = {
 };
 
 export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions) {
-    const {
-        isEnabled,
-        gameWon,
-    } = options;
+    const { gameWon } = options;
 
-    const keyboardStateRef = useRef<KeyboardState>({
-        currentKey: null,
-        isHolding: false,
-    });
-    const arrowRepeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
-    const arrowRepeatTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const heldArrowKeyRef = useRef<"left" | "right" | null>(null);
-    const heldRankKeyRef = useRef<string | null>(null);
     const optionsRef = useRef(options);
 
     // Keep refs in sync with latest options
@@ -64,14 +47,29 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions) {
     }, [options]);
 
     useEffect(() => {
-        if (!isEnabled || gameWon) {
+        if (gameWon) {
             return;
         }
+
+        let heldRank: string | null = null;
+        let heldArrow: "left" | "right" | null = null;
+        let delay: number | undefined;
+        let repeat: number | undefined;
+
+        const stopArrow = () => {
+            heldArrow = null;
+            window.clearTimeout(delay);
+            window.clearInterval(repeat);
+        };
+
+        const resetHeldKeys = () => {
+            heldRank = null;
+            stopArrow();
+        };
 
         const handleKeyDown = (e: KeyboardEvent) => {
             const {
                 onRankKey: latestOnRankKey,
-                onArrowKey: latestOnArrowKey,
                 onUpArrow: latestOnUpArrow,
                 onDownArrow: latestOnDownArrow,
                 onSpacebar: latestOnSpacebar,
@@ -108,11 +106,8 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions) {
                 const rank = KEY_TO_RANK[key];
 
                 // If not already holding this key, it's a new press
-                if (keyboardStateRef.current.currentKey !== rank) {
-                    keyboardStateRef.current = {
-                        currentKey: rank,
-                        isHolding: true,
-                    };
+                if (heldRank !== rank) {
+                    heldRank = rank;
                     latestOnRankKey(rank);
                 }
             }
@@ -122,38 +117,14 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions) {
                 e.preventDefault();
                 const direction = key === "arrowleft" ? "left" : "right";
 
-                // Pass the currently held rank (or null if none)
-                const heldRank = keyboardStateRef.current.currentKey && KEY_TO_RANK[keyboardStateRef.current.currentKey.toLowerCase()]
-                    ? keyboardStateRef.current.currentKey
-                    : null;
-
-                // If not already holding this arrow key, start repeat
-                if (heldArrowKeyRef.current !== direction) {
-                    heldArrowKeyRef.current = direction;
-                    heldRankKeyRef.current = heldRank;
-
-                    // Immediate first move
-                    latestOnArrowKey(direction, heldRank);
-
-                    // Clear any existing timers
-                    if (arrowRepeatIntervalRef.current) {
-                        clearInterval(arrowRepeatIntervalRef.current);
-                        arrowRepeatIntervalRef.current = null;
-                    }
-                    if (arrowRepeatTimeoutRef.current) {
-                        clearTimeout(arrowRepeatTimeoutRef.current);
-                        arrowRepeatTimeoutRef.current = null;
-                    }
-
-                    // Start repeating after short delay
-                    arrowRepeatTimeoutRef.current = setTimeout(() => {
-                        if (heldArrowKeyRef.current === direction) {
-                            arrowRepeatIntervalRef.current = setInterval(() => {
-                                if (heldArrowKeyRef.current === direction) {
-                                    latestOnArrowKey(direction, heldRankKeyRef.current);
-                                }
-                            }, ARROW_KEY_REPEAT_INTERVAL);
-                        }
+                if (heldArrow !== direction) {
+                    stopArrow();
+                    heldArrow = direction;
+                    // Each step needs the cursor and selection from the latest render.
+                    const move = () => optionsRef.current.onArrowKey(direction, heldRank);
+                    move();
+                    delay = window.setTimeout(() => {
+                        repeat = window.setInterval(move, ARROW_KEY_REPEAT_INTERVAL);
                     }, ARROW_KEY_INITIAL_DELAY);
                 }
             }
@@ -204,45 +175,23 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions) {
         const handleKeyUp = (e: KeyboardEvent) => {
             const key = e.key.toLowerCase();
 
-            // Release rank key
-            if (KEY_TO_RANK[key] && keyboardStateRef.current.currentKey === KEY_TO_RANK[key]) {
-                keyboardStateRef.current = {
-                    currentKey: null,
-                    isHolding: false,
-                };
+            if (KEY_TO_RANK[key] === heldRank) {
+                heldRank = null;
             }
-
-            // Stop arrow key repeat
-            if (key === "arrowleft" || key === "arrowright") {
-                const direction = key === "arrowleft" ? "left" : "right";
-                if (heldArrowKeyRef.current === direction) {
-                    heldArrowKeyRef.current = null;
-                    heldRankKeyRef.current = null;
-                    if (arrowRepeatIntervalRef.current) {
-                        clearInterval(arrowRepeatIntervalRef.current);
-                        arrowRepeatIntervalRef.current = null;
-                    }
-                    if (arrowRepeatTimeoutRef.current) {
-                        clearTimeout(arrowRepeatTimeoutRef.current);
-                        arrowRepeatTimeoutRef.current = null;
-                    }
-                }
+            if (heldArrow && key === `arrow${heldArrow}`) {
+                stopArrow();
             }
         };
 
         window.addEventListener("keydown", handleKeyDown);
         window.addEventListener("keyup", handleKeyUp);
+        window.addEventListener("blur", resetHeldKeys);
 
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
             window.removeEventListener("keyup", handleKeyUp);
-            // Cleanup arrow repeat timers
-            if (arrowRepeatIntervalRef.current) {
-                clearInterval(arrowRepeatIntervalRef.current);
-            }
-            if (arrowRepeatTimeoutRef.current) {
-                clearTimeout(arrowRepeatTimeoutRef.current);
-            }
+            window.removeEventListener("blur", resetHeldKeys);
+            resetHeldKeys();
         };
-    }, [isEnabled, gameWon]);
+    }, [gameWon]);
 }

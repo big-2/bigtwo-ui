@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HandLayout } from "../contexts/SettingsContext";
-import { cn } from "../lib/utils";
+import { clsx } from "clsx";
 import { cardName, sortByRank } from "../utils/bigTwoHands";
 import { HandSizes } from "../utils/tableSizes";
 import CardFace from "./CardFace";
@@ -10,6 +10,7 @@ interface HandProps {
     selected: string[];
     /** Card under the keyboard cursor. */
     focused: string | null;
+    onCardFocus: (card: string) => void;
     layout: HandLayout;
     sizes: HandSizes;
     speedRate: number;
@@ -39,7 +40,7 @@ interface Gesture {
  * Tap to pick in both layouts. In "rows", drag a card to move it. In "fan",
  * slide across cards to pick them and flick up to play.
  */
-const Hand = ({ cards, selected, focused, layout, sizes, speedRate, onSelect, onReorder, onFlick }: HandProps) => {
+const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate, onSelect, onReorder, onFlick }: HandProps) => {
     const container = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     const gesture = useRef<Gesture | null>(null);
@@ -168,6 +169,17 @@ const Hand = ({ cards, selected, focused, layout, sizes, speedRate, onSelect, on
     // A fixed DOM order keeps the slide transitions running when the hand is re-sorted.
     const inDomOrder = useMemo(() => sortByRank(cards), [cards]);
 
+    // After a click or Tab, native Space activates the focused button.
+    useLayoutEffect(() => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLButtonElement) || !container.current?.contains(active)) return;
+        if (focused === null) {
+            active.blur();
+        } else {
+            container.current.querySelector<HTMLButtonElement>(`[data-hand-card="${focused}"]`)?.focus({ preventScroll: true });
+        }
+    }, [focused]);
+
     return (
         <div
             ref={container}
@@ -195,13 +207,14 @@ const Hand = ({ cards, selected, focused, layout, sizes, speedRate, onSelect, on
                             data-hand-card={card}
                             aria-label={cardName(card)}
                             aria-pressed={isSelected}
+                            onFocus={() => onCardFocus(card)}
                             onClick={(event) => {
                                 // Pointers are handled above. This is for the keyboard.
                                 if (event.detail === 0) {
                                     toggle(card);
                                 }
                             }}
-                            className={cn(
+                            className={clsx(
                                 "absolute left-0 top-0",
                                 focused === card && "outline outline-[3px] outline-offset-2 outline-ring"
                             )}
