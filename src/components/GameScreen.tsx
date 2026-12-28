@@ -29,8 +29,6 @@ interface GameScreenProps {
     botDifficultyByUuid: Record<string, FeedbackBotDifficulty>;
     connectionState: ConnectionState;
     notice: string | null;
-    unreadCount: number;
-    onOpenChat: () => void;
     onReturnToLobby: () => void;
     onExit: () => void;
 }
@@ -127,8 +125,6 @@ const GameScreen = ({
     botDifficultyByUuid,
     connectionState,
     notice,
-    unreadCount,
-    onOpenChat,
     onReturnToLobby,
     onExit,
 }: GameScreenProps) => {
@@ -350,7 +346,9 @@ const GameScreen = ({
                 );
             })}
             {isMyTurn && suggestions.length === 0 && (
-                <p className="whitespace-nowrap text-[15px] text-muted-foreground">Nothing beats this. Pass.</p>
+                <p className="whitespace-nowrap text-[15px] text-muted-foreground">
+                    {table ? "Nothing beats this. Pass." : "Play any card."}
+                </p>
             )}
         </div>
     );
@@ -432,8 +430,6 @@ const GameScreen = ({
                 <RoomHeader
                     backLabel={isOver ? "Back to room" : "Leave game"}
                     onBack={isOver ? onReturnToLobby : () => setIsLeaving(true)}
-                    unreadCount={unreadCount}
-                    onOpenChat={onOpenChat}
                     connectionState={connectionState}
                     notice={notice}
                 />
