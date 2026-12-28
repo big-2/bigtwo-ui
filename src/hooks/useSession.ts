@@ -8,6 +8,9 @@ import {
 } from '../services/session';
 import { getNormalizedApiUrl } from '../utils/config';
 import { extractSessionIdFromJWT } from '../utils/jwt';
+import { getSavedAvatar, saveAvatar } from '../services/api';
+
+const AVATAR_STORAGE_KEY = 'bigtwo.avatar';
 
 interface UseSessionReturn {
     session: UserSession | null;
@@ -15,6 +18,9 @@ interface UseSessionReturn {
     error: string | null;
     username: string;
     userUuid: string;
+    /** Avatar id the player picked, or null if they have not picked one */
+    avatar: string | null;
+    chooseAvatar: (avatar: string) => Promise<void>;
     createNewSession: () => Promise<void>;
     logout: () => void;
     validateCurrentSession: () => Promise<boolean>;
@@ -30,6 +36,7 @@ export const useSession = (): UseSessionReturn => {
     const [error, setError] = useState<string | null>(null);
     const [username, setUsername] = useState<string>('');
     const [userUuid, setUserUuid] = useState<string>('');
+    const [avatar, setAvatar] = useState<string | null>(() => localStorage.getItem(AVATAR_STORAGE_KEY));
 
     const createNewSession = useCallback(async () => {
         try {
@@ -92,6 +99,36 @@ export const useSession = (): UseSessionReturn => {
         }
     }, [createNewSession]);
 
+    const chooseAvatar = useCallback(async (nextAvatar: string) => {
+        setAvatar(nextAvatar);
+        localStorage.setItem(AVATAR_STORAGE_KEY, nextAvatar);
+        try {
+            await saveAvatar(nextAvatar);
+        } catch (err) {
+            // The local copy is sent again the next time the app loads.
+            console.error('Error saving avatar:', err);
+        }
+    }, []);
+
+    // Keep the avatar the same on the server and in this browser. The browser copy
+    // also carries it over when an expired session is replaced by a new one.
+    useEffect(() => {
+        if (!userUuid) return;
+
+        const local = localStorage.getItem(AVATAR_STORAGE_KEY);
+        getSavedAvatar()
+            .then((saved) => {
+                if (local && local !== saved) {
+                    return saveAvatar(local);
+                }
+                if (saved) {
+                    setAvatar(saved);
+                    localStorage.setItem(AVATAR_STORAGE_KEY, saved);
+                }
+            })
+            .catch((err) => console.error('Error syncing avatar:', err));
+    }, [userUuid]);
+
     // Optional: Explicit validation method for when you need to ensure session is valid
     const validateCurrentSession = useCallback(async (): Promise<boolean> => {
         const currentSession = getStoredSession();
@@ -133,6 +170,8 @@ export const useSession = (): UseSessionReturn => {
         error,
         username,
         userUuid,
+        avatar,
+        chooseAvatar,
         createNewSession,
         logout,
         validateCurrentSession,

@@ -211,7 +211,7 @@ const MyStatsPage: React.FC = () => {
 
     if (isLoading && !stats && !recentGames) {
         return (
-            <div className="flex min-h-[calc(100vh-56px)] items-center justify-center px-4">
+            <div className="flex min-h-[50vh] items-center justify-center px-4">
                 <p className="text-sm text-muted-foreground">Loading your stats...</p>
             </div>
         );
@@ -225,9 +225,8 @@ const MyStatsPage: React.FC = () => {
                 canonicalPath="/me/stats"
                 robots="noindex, nofollow"
             />
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-                <section className="relative overflow-hidden rounded-[28px] border border-border/70 bg-gradient-to-br from-card via-card to-primary/10 p-5 shadow-[0_24px_56px_-32px_rgba(15,23,42,0.45)] sm:p-6 dark:to-primary/15">
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-[radial-gradient(circle_at_top_left,rgba(56,189,248,0.18),transparent_38%),radial-gradient(circle_at_top_right,rgba(45,212,191,0.2),transparent_42%)] dark:bg-[radial-gradient(circle_at_top_left,rgba(56,189,248,0.22),transparent_36%),radial-gradient(circle_at_top_right,rgba(45,212,191,0.24),transparent_40%)]" />
+            <div className="mx-auto flex w-full max-w-[1196px] flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
+                <section>
                     <div className="relative flex flex-col gap-4">
                         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                             <div className="space-y-2">
@@ -292,7 +291,7 @@ const MyStatsPage: React.FC = () => {
                                 Viewing {getFilterLabel(selectedFilter).toLowerCase()} stats.
                             </p>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                             <StatCard
                                 label="Games Played"
                                 value={formatNumber(stats?.summary.games_played ?? 0)}
@@ -346,7 +345,7 @@ const MyStatsPage: React.FC = () => {
                     </Card>
                 )}
 
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
                     <section>
                         <Card className="h-full">
                             <CardHeader>
@@ -395,7 +394,7 @@ const MyStatsPage: React.FC = () => {
                                                         {formatDateTime(game.completed_at)}
                                                     </span>
                                                 </div>
-                                                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                                                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                                                     <SummaryDatum
                                                         label="Score"
                                                         value={formatSignedNumber(
@@ -473,7 +472,7 @@ const MyStatsPage: React.FC = () => {
 
                                 {!isDetailLoading && !detailError && selectedGame && (
                                     <>
-                                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                                             <SummaryDatum
                                                 label="Room"
                                                 value={selectedGame.room_id}
@@ -504,7 +503,7 @@ const MyStatsPage: React.FC = () => {
                                         </div>
 
                                         <div className="space-y-3">
-                                            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                                            <h3 className="text-sm font-medium text-muted-foreground">
                                                 Players
                                             </h3>
                                             <div className="space-y-2">
@@ -529,7 +528,7 @@ const MyStatsPage: React.FC = () => {
 };
 
 const StatCard: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-    <Card className="border-border/70 bg-background/50 dark:bg-background/35">
+    <Card className="border-border/70 bg-background/50">
         <CardContent className="space-y-2 p-4">
             <p className="text-sm text-muted-foreground">{label}</p>
             <p className="text-2xl font-semibold tracking-tight">{value}</p>
@@ -583,7 +582,7 @@ const PlayMixCard: React.FC<{
         .join(" ");
 
     return (
-        <Card className="border-border/70 bg-background/45 shadow-none dark:bg-background/30">
+        <Card className="border-border/70 bg-background/45 shadow-none">
             <CardContent className="space-y-5 p-5 sm:p-6">
                 <div>
                     <p className="text-sm font-medium text-foreground">Play Mix</p>
@@ -592,8 +591,8 @@ const PlayMixCard: React.FC<{
                         passes.
                     </p>
                 </div>
-                <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center">
-                    <div className="rounded-[28px] border border-border/70 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.85),rgba(255,255,255,0.2)_45%,transparent_72%)] p-3 dark:bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),rgba(255,255,255,0.03)_42%,transparent_72%)]">
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center">
+                    <div className="p-3">
                         <svg
                             viewBox="0 0 240 240"
                             className="mx-auto block w-full max-w-[360px] overflow-visible"
@@ -613,8 +612,8 @@ const PlayMixCard: React.FC<{
                                     <polygon
                                         key={`ring-${radius}`}
                                         points={ringPoints}
-                                        fill={index % 2 === 0 ? "rgba(148,163,184,0.08)" : "rgba(148,163,184,0.03)"}
-                                        stroke="rgba(148,163,184,0.22)"
+                                        fill="none"
+                                        stroke="hsl(var(--border))"
                                         strokeWidth="1"
                                     />
                                 );
@@ -626,7 +625,7 @@ const PlayMixCard: React.FC<{
                                         y1={radarCenter}
                                         x2={segment.axisEnd.x}
                                         y2={segment.axisEnd.y}
-                                        stroke="rgba(148,163,184,0.24)"
+                                        stroke="hsl(var(--border))"
                                         strokeWidth="1"
                                     />
                                     <text
@@ -635,16 +634,16 @@ const PlayMixCard: React.FC<{
                                         textAnchor={getTextAnchor(segment.angle)}
                                         dominantBaseline="middle"
                                         fill="currentColor"
-                                        className="fill-foreground text-[9px] font-medium tracking-[0.16em]"
+                                        className="fill-foreground text-[10px] font-medium"
                                     >
-                                        {segment.label.toUpperCase()}
+                                        {segment.label}
                                     </text>
                                 </g>
                             ))}
                             <polygon
                                 points={polygonPoints}
-                                fill="rgba(14,165,233,0.14)"
-                                stroke="rgba(15,23,42,0.12)"
+                                fill="hsl(var(--foreground) / 0.14)"
+                                stroke="hsl(var(--foreground) / 0.5)"
                                 strokeWidth="1.5"
                             />
                             {chartPoints.map((segment) => (
@@ -661,7 +660,7 @@ const PlayMixCard: React.FC<{
                                         cy={segment.point.y}
                                         r="4.5"
                                         fill={segment.color}
-                                        stroke="rgba(255,255,255,0.92)"
+                                        stroke="hsl(var(--card))"
                                         strokeWidth="1.5"
                                     />
                                 </g>
@@ -672,7 +671,7 @@ const PlayMixCard: React.FC<{
                         {segmentsWithPercentages.map((segment) => (
                             <div
                                 key={segment.key}
-                                className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-background/60 p-3 dark:bg-background/40"
+                                className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-background/60 p-3"
                             >
                                 <div className="flex min-w-0 items-center gap-3">
                                     <span
@@ -699,8 +698,8 @@ const PlayMixCard: React.FC<{
 };
 
 const SummaryDatum: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-    <div className="rounded-xl border border-border/60 bg-background/60 p-3 dark:bg-background/35">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+    <div className="rounded-xl border border-border/60 bg-background/60 p-3">
+        <p className="text-xs text-muted-foreground">{label}</p>
         <p className="mt-1 truncate text-sm font-medium sm:text-base">{value}</p>
     </div>
 );
@@ -709,7 +708,7 @@ const PlayerDetailRow: React.FC<{
     player: CompletedGameDetailPlayer;
     currentUserUuid: string;
 }> = ({ player, currentUserUuid }) => (
-    <div className="rounded-xl border border-border/70 bg-background/35 p-3 dark:bg-background/20">
+    <div className="rounded-xl border border-border/70 bg-background/35 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
                 <span className="font-medium">
@@ -727,7 +726,7 @@ const PlayerDetailRow: React.FC<{
                 {player.won ? "Winner" : "Finished"}
             </Badge>
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <SummaryDatum label="Score" value={formatSignedNumber(player.final_score)} />
             <SummaryDatum label="Cards Left" value={formatNumber(player.cards_remaining)} />
             <SummaryDatum label="Turns" value={formatNumber(player.turns_taken)} />

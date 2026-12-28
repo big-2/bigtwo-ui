@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from "react-router-dom";
-import { Alert } from "./components/ui/alert";
+import React from "react";
+import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import Home from "./components/Home";
 import RoomContainer from "./components/RoomContainer";
 import Header from "./components/Header";
@@ -17,7 +16,7 @@ import {
     StrategyPage,
 } from "./components/SeoPages";
 import MyStatsPage from "./components/MyStatsPage";
-import "./index.css"; // Ensure global styles are included
+import { cn } from "./lib/utils";
 
 const RoomPage: React.FC<{ username: string }> = ({ username }) => {
     const { roomId } = useParams<{ roomId: string }>();
@@ -36,68 +35,38 @@ const RoomPage: React.FC<{ username: string }> = ({ username }) => {
 };
 
 const App: React.FC = () => {
-    const [error, setError] = useState<string | null>(null);
-    const { username, userUuid, isLoading } = useSessionContext();
-    const navigate = useNavigate();
+    const { username, isLoading } = useSessionContext();
     const location = useLocation();
-
-    // Reset game state when leaving room
-    useEffect(() => {
-        if (!location.pathname.includes('/room/')) {
-            setError(null);
-        }
-    }, [location.pathname]);
-
-    // Function to handle joining a room and redirecting
-    const handleJoinRoom = async (roomId: string) => {
-        try {
-            setError(null);
-            if (location.pathname === `/room/${roomId}`) {
-                return;
-            }
-            navigate(`/room/${roomId}`);
-        } catch (error) {
-            setError("An unexpected error occurred. Please try again.");
-            console.error("Error joining room:", error);
-        }
-    };
+    const isRoom = location.pathname.startsWith("/room/");
 
     if (isLoading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
-                <p className="text-xl font-semibold">Loading...</p>
+            <div className="flex min-h-dvh items-center justify-center bg-background text-foreground">
+                <p className="text-xl font-medium">Loading…</p>
             </div>
         );
     }
 
     return (
-        <div className="flex min-h-screen flex-col bg-background text-foreground">
-            <Header username={username} />
-            <main className="flex min-h-0 flex-1 justify-center overflow-hidden">
-                <div className="flex min-h-0 w-full flex-1 flex-col">
-                    {error && (
-                        <div className="mx-auto mt-4 w-full max-w-xl">
-                            <Alert variant="destructive">
-                                <p>{error}</p>
-                            </Alert>
-                        </div>
-                    )}
-                    <Routes>
-                        <Route path="/" element={<Home onJoinRoom={handleJoinRoom} userUuid={userUuid} />} />
-                        <Route path="/how-to-play" element={<HowToPlayPage />} />
-                        <Route path="/rules" element={<RulesPage />} />
-                        <Route path="/strategy" element={<StrategyPage />} />
-                        <Route path="/faq" element={<FaqPage />} />
-                        <Route path="/pusoy-dos" element={<PusoyDosPage />} />
-                        <Route path="/dai-di" element={<DaiDiPage />} />
-                        <Route path="/choh-dai-di" element={<ChohDaiDiPage />} />
-                        <Route path="/capsa-banting" element={<CapsaBantingPage />} />
-                        <Route path="/me/stats" element={<MyStatsPage />} />
-                        <Route path="/room/:roomId" element={<RoomPage username={username} />} />
-                        <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
-                </div>
-            </main>
+        <div className="flex min-h-dvh flex-col bg-background text-foreground">
+            {/* Rooms are full screen, with a header of their own */}
+            {!isRoom && <Header />}
+            <div role={isRoom ? undefined : "main"} className={cn("flex-1", !isRoom && "pb-20 sm:pb-0")}>
+                <Routes>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/how-to-play" element={<HowToPlayPage />} />
+                    <Route path="/rules" element={<RulesPage />} />
+                    <Route path="/strategy" element={<StrategyPage />} />
+                    <Route path="/faq" element={<FaqPage />} />
+                    <Route path="/pusoy-dos" element={<PusoyDosPage />} />
+                    <Route path="/dai-di" element={<DaiDiPage />} />
+                    <Route path="/choh-dai-di" element={<ChohDaiDiPage />} />
+                    <Route path="/capsa-banting" element={<CapsaBantingPage />} />
+                    <Route path="/me/stats" element={<MyStatsPage />} />
+                    <Route path="/room/:roomId" element={<RoomPage username={username} />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+            </div>
         </div>
     );
 };

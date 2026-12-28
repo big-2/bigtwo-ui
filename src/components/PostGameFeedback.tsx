@@ -9,26 +9,19 @@ import { MAX_COMMENT_LENGTH, NEGATIVE_CHIPS, POSITIVE_CHIPS } from "../types.fee
 interface PostGameFeedbackProps {
     /** Shared state from usePostGameFeedback, owned by GameScreen. */
     feedback: PostGameFeedbackState;
-    /** Renders a tighter layout for the mobile game-over panel. */
-    compact?: boolean;
-    className?: string;
 }
 
 /**
  * Post-game feedback widget.
  *
- * Purely presentational - all state lives in usePostGameFeedback, because
- * GameScreen mounts this in both its desktop and mobile game-over branches and
- * the two must not keep separate state.
+ * Purely presentational - all state lives in usePostGameFeedback.
  *
- * Rendered below the primary "Back to Lobby" action so it never competes with
+ * Rendered apart from the primary "Back to room" action so it never competes with
  * it. A player who submits never sees it again; a player who dismisses it three
  * times is also left alone permanently.
  */
 const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
     feedback,
-    compact = false,
-    className,
 }) => {
     const {
         stage,
@@ -48,11 +41,7 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
         return null;
     }
 
-    const containerClasses = cn(
-        "w-full max-w-md rounded-lg border border-border/60 bg-background/60 text-left",
-        compact ? "px-3 py-2" : "px-4 py-3",
-        className
-    );
+    const containerClasses = "w-full max-w-md rounded-xl bg-card px-4 py-2 text-left";
 
     if (stage === "thanks") {
         return (
@@ -75,6 +64,7 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
                         type="button"
                         variant={rating === "up" ? "default" : "outline"}
                         size="icon"
+                        className="h-11 w-11"
                         aria-label="Yes, enjoying the game"
                         aria-pressed={rating === "up"}
                         data-testid="feedback-thumbs-up"
@@ -86,6 +76,7 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
                         type="button"
                         variant={rating === "down" ? "default" : "outline"}
                         size="icon"
+                        className="h-11 w-11"
                         aria-label="No, not enjoying the game"
                         aria-pressed={rating === "down"}
                         data-testid="feedback-thumbs-down"
@@ -97,6 +88,7 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        className="h-11 w-11"
                         aria-label="Dismiss feedback prompt"
                         data-testid="feedback-dismiss"
                         onClick={dismiss}
@@ -119,7 +111,7 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
                                     data-testid={`feedback-chip-${option.value}`}
                                     onClick={() => toggleChip(option.value)}
                                     className={cn(
-                                        "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                                        "rounded-full border px-3 py-2 text-sm transition-colors",
                                         isSelected
                                             ? "border-primary bg-primary text-primary-foreground"
                                             : "border-border bg-background/60 text-muted-foreground hover:bg-accent/60"
@@ -135,11 +127,11 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
                         value={comment}
                         onChange={(event) => setComment(event.target.value)}
                         maxLength={MAX_COMMENT_LENGTH}
-                        rows={compact ? 2 : 3}
+                        rows={2}
                         placeholder="Anything else? (optional)"
                         aria-label="Additional feedback"
                         data-testid="feedback-comment"
-                        className="w-full resize-none rounded-md border border-input bg-background/70 px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        className="w-full resize-none rounded-md border border-input bg-background/70 px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     />
 
                     {comment.length > 400 && (
@@ -157,7 +149,7 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
                     <div className="flex justify-end">
                         <Button
                             type="button"
-                            size="sm"
+                            className="h-11"
                             disabled={isSending}
                             data-testid="feedback-submit"
                             onClick={submit}

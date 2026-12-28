@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
     <!-- Primary Meta Tags -->
     <title>Big Two Online | Play With Friends, Bots, Stats And Match History | big2.app</title>
@@ -137,10 +137,9 @@
     <script>
         (function () {
             try {
-                var saved = localStorage.getItem('theme');
-                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-                var theme = (saved === 'light' || saved === 'dark') ? saved : (prefersDark ? 'dark' : 'light');
-                document.documentElement.setAttribute('data-theme', theme);
+                // Keep in step with src/contexts/SettingsContext.tsx
+                var saved = JSON.parse(localStorage.getItem('bigtwo.settings') || '{}');
+                document.documentElement.setAttribute('data-table', saved.table || 'jade');
             } catch (e) { }
         })();
     </script>

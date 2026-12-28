@@ -46,22 +46,28 @@ const RoomContainer: React.FC<RoomContainerProps> = ({ username }) => {
         if (joinStatus === 'failed') {
             const timer = setTimeout(() => {
                 navigate("/");
-            }, 500);
+            }, 4000);
 
             return () => clearTimeout(timer);
         }
     }, [joinStatus, navigate]);
 
     if (joinStatus === 'loading') {
-        return <div className="loading">Joining room...</div>;
+        return <p className="p-6 text-center text-xl font-medium">Joining the room…</p>;
     }
 
     if (joinStatus === 'failed') {
         return (
-            <div className="error-container">
-                <h2>Unable to Join Room</h2>
-                <p>Could not join room "{roomId}". Redirecting to home...</p>
-                <button onClick={() => navigate("/")}>Return to Home</button>
+            <div className="mx-auto flex max-w-sm flex-col gap-3 p-6 text-center">
+                <h1 className="text-2xl font-medium">Could not join {roomId}</h1>
+                <p className="text-muted-foreground">It may be full or closed. Taking you to the open rooms.</p>
+                <button
+                    type="button"
+                    onClick={() => navigate("/")}
+                    className="press h-14 rounded-xl bg-primary text-[17px] font-medium text-primary-foreground"
+                >
+                    See open rooms
+                </button>
             </div>
         );
     }

@@ -1,0 +1,267 @@
+import { useState } from "react";
+import { Link as LinkIcon } from "lucide-react";
+import { cn } from "../lib/utils";
+import { ConnectionState } from "../services/websocket-reconnect";
+import { PlayerStats } from "../types.stats";
+import type { BotDifficulty } from "./GameRoom";
+import RoomHeader from "./RoomHeader";
+import Seal from "./Seal";
+import SealPicker from "./SealPicker";
+
+const SEATS = 4;
+const MIN_STREAK_SHOWN = 2;
+
+export const BOT_LEVELS: Array<{ value: BotDifficulty; label: string }> = [
+    { value: "easy", label: "Easy" },
+    { value: "ai", label: "AI" },
+    { value: "expert", label: "Expert" },
+];
+
+interface RoomLobbyProps {
+    roomId: string;
+    players: string[];
+    mapping: Record<string, string>;
+    avatars: Record<string, string>;
+    botUuids: Set<string>;
+    botDifficultyByUuid: Record<string, BotDifficulty>;
+    readyPlayers: Set<string>;
+    connectedPlayers: Set<string>;
+    currentUserUuid?: string;
+    hostUuid?: string;
+    playerStats?: Record<string, PlayerStats>;
+    isAddingBot: boolean;
+    canStartGame: boolean;
+    connectionState: ConnectionState;
+    notice: string | null;
+    unreadCount: number;
+    onOpenChat: () => void;
+    onAddBot: (difficulty: BotDifficulty) => void;
+    onRemoveBot: (botUuid: string) => void;
+    onToggleReady: () => void;
+    onStartGame: () => void;
+    onLeave: () => void;
+}
+
+const RoomLobby = ({
+    roomId,
+    players,
+    mapping,
+    avatars,
+    botUuids,
+    botDifficultyByUuid,
+    readyPlayers,
+    connectedPlayers,
+    currentUserUuid,
+    hostUuid,
+    playerStats,
+    isAddingBot,
+    canStartGame,
+    connectionState,
+    notice,
+    unreadCount,
+    onOpenChat,
+    onAddBot,
+    onRemoveBot,
+    onToggleReady,
+    onStartGame,
+    onLeave,
+}: RoomLobbyProps) => {
+    const [linkLabel, setLinkLabel] = useState("Copy link");
+    const [isPickingSeal, setIsPickingSeal] = useState(false);
+
+    const isHost = Boolean(currentUserUuid) && currentUserUuid === hostUuid;
+    const isReady = Boolean(currentUserUuid && readyPlayers.has(currentUserUuid));
+    const openSeats = Math.max(0, SEATS - players.length);
+    const unready = players.filter((player) => !botUuids.has(player) && !readyPlayers.has(player));
+
+    const handleCopyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(`${window.location.origin}/room/${roomId}`);
+            setLinkLabel("Link copied");
+        } catch {
+            setLinkLabel("Could not copy");
+        }
+        window.setTimeout(() => setLinkLabel("Copy link"), 2000);
+    };
+
+    const getWaitingLabel = () => {
+        if (openSeats > 0) {
+            return `Waiting for ${openSeats} more`;
+        }
+        if (unready.length > 0) {
+            return unready.length === 1 ? `Waiting for ${mapping[unready[0]]}` : `Waiting for ${unready.length} players`;
+        }
+        return `Waiting for ${hostUuid && mapping[hostUuid] ? mapping[hostUuid] : "the host"} to deal`;
+    };
+
+    const getPlayerDetails = (player: string) => {
+        const stats = playerStats?.[player];
+        return [
+            player === currentUserUuid && "You",
+            player === hostUuid && "Host",
+            botUuids.has(player) &&
+                `${BOT_LEVELS.find(({ value }) => value === botDifficultyByUuid[player])?.label ?? "Easy"} bot`,
+            stats && stats.wins > 0 && `${stats.wins} ${stats.wins === 1 ? "win" : "wins"}`,
+            stats && stats.current_win_streak >= MIN_STREAK_SHOWN && `${stats.current_win_streak} in a row`,
+        ]
+            .filter(Boolean)
+            .join(", ");
+    };
+
+    const renderPlayer = (player: string) => {
+        const isBot = botUuids.has(player);
+        const isPlayerReady = isBot || readyPlayers.has(player);
+        const isAway = !isBot && !connectedPlayers.has(player);
+        const seal = (
+            <Seal
+                playerUuid={player}
+                avatar={avatars[player]}
+                isBot={isBot}
+                size={120}
+                className={cn("h-[84px] w-[84px] md:h-[120px] md:w-[120px]", isAway && "opacity-30")}
+            />
+        );
+
+        return (
+            <li
+                key={player}
+                className={cn(
+                    "flex min-h-[190px] min-w-0 flex-col items-center justify-center rounded-[18px] border-[1.5px] p-3 text-center transition-colors md:min-h-[320px]",
+                    isPlayerReady && !isAway && "border-card bg-card"
+                )}
+            >
+                {player === currentUserUuid ? (
+                    <button
+                        type="button"
+                        aria-label="Change your seal"
+                        title="Change your seal"
+                        onClick={() => setIsPickingSeal(true)}
+                        className="press rounded-[26%]"
+                    >
+                        {seal}
+                    </button>
+                ) : (
+                    seal
+                )}
+                <p className="mt-2.5 max-w-full truncate text-[17px] font-medium">{mapping[player]}</p>
+                <p className="max-w-full text-[15px] leading-5 text-muted-foreground">{getPlayerDetails(player)}</p>
+                {isBot ? (
+                    isHost && (
+                        <button
+                            type="button"
+                            aria-label={`Remove ${mapping[player]}`}
+                            onClick={() => onRemoveBot(player)}
+                            className="press -mb-3 h-11 px-4 text-[15px] text-muted-foreground underline underline-offset-[3px]"
+                        >
+                            Remove
+                        </button>
+                    )
+                ) : (
+                    <p className="text-[15px] leading-5 text-muted-foreground">
+                        {isAway ? "Disconnected" : isPlayerReady ? "Ready" : "Not ready"}
+                    </p>
+                )}
+            </li>
+        );
+    };
+
+    const mainButton = "press h-14 min-w-0 flex-1 truncate rounded-xl border-[1.5px] px-3 text-[17px] font-medium";
+
+    return (
+        <div className="flex min-h-dvh w-full flex-col">
+            <RoomHeader
+                backLabel="Leave room"
+                onBack={onLeave}
+                unreadCount={unreadCount}
+                onOpenChat={onOpenChat}
+                connectionState={connectionState}
+                notice={notice}
+            />
+            <main className="mx-auto flex w-full max-w-[1196px] flex-1 flex-col px-4 pt-3 md:px-6">
+                <div className="mb-4 flex items-center justify-between gap-3 md:mb-8">
+                    <h1 className="min-w-0 break-words text-[27px] leading-tight tracking-[-0.03em] md:text-[52px]">
+                        {roomId}
+                    </h1>
+                    <button
+                        type="button"
+                        onClick={handleCopyLink}
+                        className="press flex h-12 flex-shrink-0 items-center gap-2 rounded-xl bg-card px-4 text-base font-medium"
+                    >
+                        <LinkIcon className="h-[18px] w-[18px]" />
+                        <span aria-live="polite">{linkLabel}</span>
+                    </button>
+                </div>
+
+                <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
+                    {players.map(renderPlayer)}
+                    {Array.from({ length: openSeats }, (_, index) => (
+                        <li
+                            key={`open-${index}`}
+                            className="flex min-h-[190px] flex-col items-center justify-center rounded-[18px] border-[1.5px] p-3 text-[15px] text-muted-foreground md:min-h-[320px]"
+                        >
+                            {isHost ? (
+                                <>
+                                    <p className="mb-2.5">Add a bot</p>
+                                    <div className="flex w-full max-w-[200px] flex-col gap-1.5">
+                                        {BOT_LEVELS.map(({ value, label }) => (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                aria-label={`Add ${label} bot`}
+                                                disabled={isAddingBot}
+                                                onClick={() => onAddBot(value)}
+                                                className="press h-11 rounded-[10px] bg-card text-base font-medium text-foreground disabled:opacity-60"
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </>
+                            ) : (
+                                <p>Open seat</p>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+
+                <div className="sticky bottom-0 mx-auto mt-auto flex w-full gap-2 bg-background pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:mt-5 md:max-w-[480px]">
+                    {isReady ? (
+                        <>
+                            <button
+                                type="button"
+                                onClick={onToggleReady}
+                                className="press h-14 flex-shrink-0 rounded-xl bg-card px-4 text-[17px] font-medium"
+                            >
+                                Not ready
+                            </button>
+                            {isHost && canStartGame ? (
+                                <button
+                                    type="button"
+                                    onClick={onStartGame}
+                                    className={cn(mainButton, "border-primary bg-primary text-primary-foreground")}
+                                >
+                                    Deal
+                                </button>
+                            ) : (
+                                <button type="button" disabled className={cn(mainButton, "text-muted-foreground")}>
+                                    {getWaitingLabel()}
+                                </button>
+                            )}
+                        </>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={onToggleReady}
+                            className={cn(mainButton, "border-primary bg-primary text-primary-foreground")}
+                        >
+                            I’m ready
+                        </button>
+                    )}
+                </div>
+            </main>
+            <SealPicker open={isPickingSeal} onOpenChange={setIsPickingSeal} />
+        </div>
+    );
+};
+
+export default RoomLobby;

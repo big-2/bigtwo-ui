@@ -203,6 +203,19 @@ export const getOnlinePlayers = async (): Promise<number | null> => {
     }
 };
 
+/**
+ * The avatar the player saved, or null if there is none.
+ * Servers without avatar support leave the field out.
+ */
+export const getSavedAvatar = async (): Promise<string | null> => {
+    const response = await axios.get<{ avatar?: string | null }>(`${API_URL}/session/validate`);
+    return response.data.avatar ?? null;
+};
+
+export const saveAvatar = async (avatar: string): Promise<void> => {
+    await axios.post(`${API_URL}/session/avatar`, { avatar });
+};
+
 export const getMyProfileStats = async (
     filter: ProfileStatsGameFilter = "all"
 ): Promise<PlayerProfileStatsResponse> => {

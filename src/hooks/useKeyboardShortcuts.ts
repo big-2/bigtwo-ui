@@ -83,12 +83,24 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions) {
                 canPass: latestCanPass,
             } = optionsRef.current;
 
-            // Ignore if typing in an input field
-            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+            // Leave typing, open dialogs and browser shortcuts alone
+            if (
+                e.target instanceof HTMLInputElement ||
+                e.target instanceof HTMLTextAreaElement ||
+                (e.target instanceof Element && e.target.closest("[role=dialog]")) ||
+                e.metaKey ||
+                e.ctrlKey ||
+                e.altKey
+            ) {
                 return;
             }
 
             const key = e.key.toLowerCase();
+
+            // Enter and Space belong to a focused button
+            if ((key === "enter" || key === " ") && e.target instanceof HTMLButtonElement) {
+                return;
+            }
 
             // Handle rank keys (card selection)
             if (KEY_TO_RANK[key]) {

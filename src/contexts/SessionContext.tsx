@@ -9,6 +9,8 @@ interface SessionContextType {
     error: string | null;
     username: string;
     userUuid: string;
+    avatar: string | null;
+    chooseAvatar: (avatar: string) => Promise<void>;
     createNewSession: () => Promise<void>;
     logout: () => void;
 }
