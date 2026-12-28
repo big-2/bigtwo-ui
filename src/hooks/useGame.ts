@@ -195,10 +195,19 @@ export const useGame = ({ socket, uuid, initialGame, speedRate, motion }: UseGam
             if (message.type === "GAME_WON") {
                 const { winner, winning_hand } = message.payload as { winner: string; winning_hand?: string[] };
                 stopWaiting();
-                update(({ counts, table }) => ({
+                // GAME_WON replaces MOVE_PLAYED on the final turn.
+                const played = winning_hand?.length ? sortByRank(winning_hand) : [];
+                if (played.length) {
+                    motion.beforePlay(winner, played);
+                }
+                update(({ counts, table, hand }) => ({
                     winner,
+                    hand: winner === uuid ? [] : hand,
                     counts: { ...counts, [winner]: 0 },
-                    table: winning_hand?.length ? { player: winner, cards: sortByRank(winning_hand) } : table,
+                    table: played.length ? { player: winner, cards: played } : table,
+                    previous: [],
+                    turn: "",
+                    lastActor: winner,
                     selected: [],
                     isSending: false,
                 }));

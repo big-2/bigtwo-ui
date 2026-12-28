@@ -235,7 +235,13 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
                                       : "-10px 0 14px -8px rgba(0,0,0,.34)",
                             }}
                         >
-                            <CardFace card={card} rankSize={sizes.rank} suitSize={sizes.suit} padding={sizes.padding} />
+                            <CardFace
+                                card={card}
+                                rankSize={sizes.rank}
+                                suitSize={sizes.suit}
+                                padding={sizes.padding}
+                                pipSize={cards.length === 1 ? Math.round(sizes.width / 2) : undefined}
+                            />
                         </button>
                     );
                 })}
