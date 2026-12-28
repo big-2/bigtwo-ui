@@ -229,7 +229,6 @@ const GameScreen = ({
         onBackspace: () => select([]),
         onPass: pass,
         onEscape: () => setFocused(null),
-        isEnabled: sizes.isWide,
         isCurrentTurn: canAct,
         gameWon: isOver,
         canPass,
@@ -521,6 +520,7 @@ const GameScreen = ({
                     cards={hand}
                     selected={selected}
                     focused={focused}
+                    onCardFocus={setFocused}
                     layout={settings.layout}
                     sizes={sizes.hand}
                     speedRate={speedRate}
