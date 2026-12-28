@@ -21,7 +21,7 @@ interface CardFaceProps {
     rankSize: number;
     suitSize: number;
     padding: number;
-    /** Draws a large suit in the bottom right corner. Used on the table, where cards do not overlap. */
+    /** Draws a large suit in the bottom right corner when the whole card is visible. */
     pipSize?: number;
 }
 
