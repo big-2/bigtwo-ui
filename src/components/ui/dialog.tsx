@@ -6,121 +6,54 @@ import { cn } from "../../lib/utils"
 
 const Dialog = DialogPrimitive.Root
 
-const DialogTrigger = DialogPrimitive.Trigger
-
-const DialogPortal = DialogPrimitive.Portal
-
 const DialogClose = DialogPrimitive.Close
 
-const DialogOverlay = React.forwardRef<
-    React.ElementRef<typeof DialogPrimitive.Overlay>,
-    React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-    <DialogPrimitive.Overlay
-        ref={ref}
-        className={cn(
-            "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-            className
-        )}
-        {...props}
-    />
-))
-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
-
 interface ContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+    title: string
+    /** Leaves the page behind fully visible, for changes that show live. */
+    isClear?: boolean
     hideCloseButton?: boolean
 }
 
+/** A titled panel. The caller positions it with `className`. */
 const DialogContent = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Content>,
     ContentProps
->(({ className, children, hideCloseButton, ...props }, ref) => (
-    <DialogPortal>
-        <DialogOverlay />
+>(({ className, children, title, isClear, hideCloseButton, ...props }, ref) => (
+    <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+            className={cn(
+                "fixed inset-0 z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+                !isClear && "bg-black/50"
+            )}
+        />
         <DialogPrimitive.Content
             ref={ref}
+            aria-describedby={undefined}
             className={cn(
-                "fixed right-4 top-4 z-50 grid w-full max-w-lg gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-right data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-right data-[state=open]:slide-in-from-top sm:rounded-lg",
+                "fixed z-50 flex flex-col rounded-2xl bg-card p-4 text-card-foreground shadow-[0_0_0_1px_hsl(var(--border))] duration-200 focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 sm:p-5",
                 className
             )}
             {...props}
         >
+            <div className="-mr-2.5 -mt-2 flex min-h-11 flex-shrink-0 items-center">
+                <DialogPrimitive.Title className="flex-1 text-xl font-medium">{title}</DialogPrimitive.Title>
+                {!hideCloseButton && (
+                    <DialogPrimitive.Close
+                        aria-label={`Close ${title.toLowerCase()}`}
+                        className="press grid h-11 w-11 place-items-center rounded-full"
+                    >
+                        <X className="h-[22px] w-[22px]" />
+                    </DialogPrimitive.Close>
+                )}
+            </div>
             {children}
-            {!hideCloseButton && (
-                <DialogPrimitive.Close className="absolute right-4 top-4 grid place-items-center h-8 w-8 rounded-full bg-muted/70 text-foreground/80 backdrop-blur transition-colors hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring">
-                    <X className="h-4 w-4" />
-                    <span className="sr-only">Close</span>
-                </DialogPrimitive.Close>
-            )}
         </DialogPrimitive.Content>
-    </DialogPortal>
+    </DialogPrimitive.Portal>
 ))
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
-const DialogHeader = ({
-    className,
-    ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
-    <div
-        className={cn(
-            "flex flex-col space-y-1.5 text-center sm:text-left",
-            className
-        )}
-        {...props}
-    />
-)
-DialogHeader.displayName = "DialogHeader"
+/** Centred, for short questions. */
+const CENTERED_DIALOG = "left-1/2 top-1/2 w-[calc(100%-32px)] max-w-sm -translate-x-1/2 -translate-y-1/2"
 
-const DialogFooter = ({
-    className,
-    ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
-    <div
-        className={cn(
-            "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
-            className
-        )}
-        {...props}
-    />
-)
-DialogFooter.displayName = "DialogFooter"
-
-const DialogTitle = React.forwardRef<
-    React.ElementRef<typeof DialogPrimitive.Title>,
-    React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
-    <DialogPrimitive.Title
-        ref={ref}
-        className={cn(
-            "text-lg font-semibold leading-none tracking-tight",
-            className
-        )}
-        {...props}
-    />
-))
-DialogTitle.displayName = DialogPrimitive.Title.displayName
-
-const DialogDescription = React.forwardRef<
-    React.ElementRef<typeof DialogPrimitive.Description>,
-    React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
->(({ className, ...props }, ref) => (
-    <DialogPrimitive.Description
-        ref={ref}
-        className={cn("text-sm text-muted-foreground", className)}
-        {...props}
-    />
-))
-DialogDescription.displayName = DialogPrimitive.Description.displayName
-
-export {
-    Dialog,
-    DialogPortal,
-    DialogOverlay,
-    DialogTrigger,
-    DialogClose,
-    DialogContent,
-    DialogHeader,
-    DialogFooter,
-    DialogTitle,
-    DialogDescription,
-}
+export { Dialog, DialogClose, DialogContent, CENTERED_DIALOG }

@@ -115,6 +115,8 @@ export interface PlayersListMessage {
 export interface PlayersListPayload {
     players: string[];
     mapping: { [uuid: string]: string };
+    /** Avatar ids for players who picked one. Missing on older servers. */
+    avatars?: { [uuid: string]: string };
     bot_uuids: string[];
     bot_difficulties: { [uuid: string]: "easy" | "medium" | "hard" | "ai" | "expert" };
     ready_players: string[];

@@ -40,12 +40,6 @@ export interface PostGameFeedbackState {
 
 /**
  * Owns all post-game feedback state.
- *
- * Lives in a hook rather than in the component because GameScreen renders the
- * game-over panel twice - a desktop branch and a mobile branch, one of which is
- * hidden with CSS but still mounted. Both branches render the same widget, so
- * the state (and the single `recordGameSeen` / status fetch) must be owned once,
- * above them.
  */
 export const usePostGameFeedback = ({
     active,

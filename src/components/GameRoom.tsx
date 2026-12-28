@@ -1,27 +1,22 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useSessionContext } from "../contexts/SessionContext";
 import { getStoredSession } from "../services/session";
 import { RoomResponse, addBotToRoom, removeBotFromRoom, getRoomStats } from "../services/api";
-import { Button } from "./ui/button";
-import { cn } from "../lib/utils";
-import ChatBox from "./ChatBox";
-import PlayerList from "./PlayerList";
+import ChatDialog, { DisplayMessage } from "./ChatDialog";
 import GameScreen from "./GameScreen";
+import RoomLobby from "./RoomLobby";
+import { GameStart, parseGameStart } from "../hooks/useGame";
 import { WebSocketMessage } from "../types.websocket";
 import { RoomStats } from "../types.stats";
-import { Copy, Check, Wifi, WifiOff, LogOut, MessageSquare } from "lucide-react";
 import { ReconnectingWebSocket, ConnectionState } from "../services/websocket-reconnect";
 import { extractSessionIdFromJWT } from "../utils/jwt";
-import { Dialog, DialogContent, DialogClose } from "./ui/dialog";
+import { Dialog, DialogContent, CENTERED_DIALOG } from "./ui/dialog";
+import { cn } from "../lib/utils";
 
 interface UserChatMessage {
     senderUuid: string;
     content: string;
-}
-
-interface DisplayMessage {
-    text: string;
-    isCurrentUser: boolean;
 }
 
 interface GameRoomProps {
@@ -31,10 +26,16 @@ interface GameRoomProps {
 }
 
 type MessageHandler = (message: WebSocketMessage) => void;
-type BotDifficulty = "easy" | "ai" | "expert";
+export type BotDifficulty = "easy" | "ai" | "expert";
+
+/** Router state set by "Play bots" on the home page. */
+export interface RoomLocationState {
+    fillWithBots?: BotDifficulty;
+}
 
 // Maximum number of chat messages to keep in history
 const MAX_CHAT_MESSAGES = 100;
+const NOTICE_MS = 5000;
 
 const normalizeBotDifficulty = (difficulty?: string): BotDifficulty => {
     const normalized = difficulty?.toLowerCase();
@@ -47,6 +48,8 @@ const normalizeBotDifficulty = (difficulty?: string): BotDifficulty => {
 
 const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) => {
     const navigate = useNavigate();
+    const location = useLocation();
+    const { avatar } = useSessionContext();
     const socketRef = useRef<ReconnectingWebSocket | null>(null);
     const lastConnectionStateRef = useRef<ConnectionState | null>(null);
     const [connectionState, setConnectionState] = useState<ConnectionState>(ConnectionState.DISCONNECTED);
@@ -55,29 +58,20 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     const [playerUuidsOrdered, setPlayerUuidsOrdered] = useState<string[]>([]);
     const [hostName, setHostName] = useState<string>(roomDetails?.host_name || "");
     const [hostUuid, setHostUuid] = useState<string | undefined>(undefined);
-    const [gameStarted, setGameStarted] = useState(false);
-    const [gameData, setGameData] = useState<{
-        cards: string[],
-        currentTurn: string,
-        playerList: string[],
-        cardCounts?: Record<string, number>,
-        lastPlayedCards?: string[],
-        lastPlayedBy?: string,
-    } | null>(null);
+    const [game, setGame] = useState<GameStart | null>(null);
     const [selfUuid, setSelfUuid] = useState<string>("");
     const [botUuids, setBotUuids] = useState<Set<string>>(new Set());
     const [readyPlayers, setReadyPlayers] = useState<Set<string>>(new Set());
-    const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("easy");
+    const [avatars, setAvatars] = useState<Record<string, string>>({});
     const [botDifficultyByUuid, setBotDifficultyByUuid] = useState<Record<string, BotDifficulty>>({});
     const [addingBot, setAddingBot] = useState(false);
     const [roomStats, setRoomStats] = useState<RoomStats | null>(null);
-    const [activeCardCounts, setActiveCardCounts] = useState<Record<string, number>>({});
-    const [linkCopied, setLinkCopied] = useState(false);
     const [connectedPlayers, setConnectedPlayers] = useState<Set<string>>(new Set());
     const [isChatOpen, setIsChatOpen] = useState(false);
     const [unreadCount, setUnreadCount] = useState(0);
-    const [mobileChatDraft, setMobileChatDraft] = useState("");
-    const [chatScrollTrigger, setChatScrollTrigger] = useState(0);
+    const [notice, setNotice] = useState<string | null>(null);
+    // Set by "Play bots": deal as soon as the bots are seated.
+    const [isAutoDealing, setIsAutoDealing] = useState(false);
     const [connectedElsewhere, setConnectedElsewhere] = useState(false);
 
     useEffect(() => {
@@ -102,6 +96,18 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             return newMessages.slice(-MAX_CHAT_MESSAGES);
         });
     }, [isChatOpen]);
+
+    // Room events go to the chat. The ones a player has to act on also show in the header.
+    const notify = useCallback((content: string) => {
+        addChatMessage({ senderUuid: "SYSTEM", content });
+        setNotice(content);
+    }, [addChatMessage]);
+
+    useEffect(() => {
+        if (!notice) return;
+        const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+        return () => window.clearTimeout(timer);
+    }, [notice]);
 
     // Fetch initial stats when room loads
     useEffect(() => {
@@ -146,6 +152,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 const payload = message.payload as {
                     players?: string[];
                     mapping?: Record<string, string>;
+                    avatars?: Record<string, string>;
                     bot_uuids?: string[];
                     bot_difficulties?: Record<string, BotDifficulty | string>;
                     ready_players?: string[];
@@ -164,6 +171,8 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 if (Array.isArray(playersFromServer)) {
                     setPlayerUuidsOrdered(playersFromServer);
                 }
+
+                setAvatars(payload?.avatars ?? {});
 
                 if (mapping) {
                     setUuidToName(mapping);
@@ -313,62 +322,21 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             },
 
             GAME_STARTED: (message) => {
-                const payload = message.payload as {
-                    cards?: string[];
-                    current_turn?: string;
-                    player_list?: string[];
-                    card_counts?: Record<string, number>;
-                    last_played_cards?: string[];
-                    last_played_by?: string;
-                };
-
-                if (!Array.isArray(payload?.cards) || !Array.isArray(payload?.player_list) || !payload?.current_turn) {
+                const start = parseGameStart(message.payload);
+                if (!start) {
                     return;
                 }
 
-                setGameData({
-                    cards: payload.cards,
-                    currentTurn: payload.current_turn,
-                    playerList: payload.player_list,
-                    cardCounts: payload.card_counts,
-                    lastPlayedCards: payload.last_played_cards,
-                    lastPlayedBy: payload.last_played_by,
-                });
-                setActiveCardCounts(payload.card_counts ?? {});
-                setGameStarted(true);
+                setGame(start);
 
                 // Clear ready states to mirror backend behavior (backend clears ready states when game starts)
                 // This ensures when players return to lobby, they see correct (empty) ready state
                 setReadyPlayers(new Set());
             },
 
-            // Game message handlers
-            MOVE: () => console.log("MOVE message received"),
-            MOVE_PLAYED: (message) => {
-                const payload = message.payload as {
-                    player?: string;
-                    cards?: unknown;
-                    remaining_cards?: number;
-                };
-                const playerUuid = payload?.player;
-                const cards = Array.isArray(payload?.cards) ? (payload?.cards as string[]) : undefined;
-
-                if (playerUuid && typeof payload?.remaining_cards === "number") {
-                    setActiveCardCounts((prev) => ({
-                        ...prev,
-                        [playerUuid]: payload.remaining_cards!,
-                    }));
-                }
-
-                if (cards && cards.length > 0 && playerUuid) {
-                    setGameData(prev => prev ? {
-                        ...prev,
-                        lastPlayedCards: cards,
-                        lastPlayedBy: playerUuid,
-                    } : prev);
-                }
-            },
-            TURN_CHANGE: () => console.log("TURN_CHANGE message received"),
+            // GameScreen follows these itself
+            MOVE_PLAYED: () => undefined,
+            TURN_CHANGE: () => undefined,
 
             GAME_WON: (message) => {
                 const payload = message.payload as { winner?: string };
@@ -381,15 +349,11 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     // Add win message to chat
                     addChatMessage({
                         senderUuid: "SYSTEM",
-                        content: `🎉 ${winnerName} won the game!`
+                        content: `${winnerName} won the game`
                     });
-                    setActiveCardCounts((prev) => ({
-                        ...prev,
-                        [winnerUuid]: 0,
-                    }));
 
                     // Note: We don't automatically return to lobby here because:
-                    // 1. GameScreen shows the win screen with "Return to Lobby" button
+                    // 1. GameScreen shows the result with a "Back to room" button
                     // 2. User clicks button → calls handleReturnToLobby → returns to lobby
                     // 3. Backend removes game from repository after sending GAME_WON
                     // 4. On refresh, backend has no game → won't send GAME_STARTED → shows lobby
@@ -410,12 +374,8 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     console.log("Ready error detected, state will be synced via PLAYERS_LIST");
                 }
 
-                // Show error to user in chat
                 if (payload?.message) {
-                    addChatMessage({
-                        senderUuid: "SYSTEM",
-                        content: `Error: ${payload.message}`
-                    });
+                    notify(payload.message);
                 }
             },
 
@@ -495,7 +455,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 setRoomStats(stats);
             },
         };
-    }, [uuidToName, selfUuid, username, roomId, addChatMessage, hostName]);
+    }, [uuidToName, selfUuid, username, roomId, addChatMessage, notify, hostName]);
 
     const messageHandlers = useRef<Record<string, MessageHandler>>({});
 
@@ -605,7 +565,8 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             const isCurrentUser = msg.senderUuid === selfUuid || msg.senderUuid === username || senderName === username;
 
             return {
-                text: `${senderName}: ${msg.content}`,
+                sender: msg.senderUuid === "SYSTEM" ? null : senderName,
+                content: msg.content,
                 isCurrentUser
             };
         })
@@ -626,12 +587,10 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
         }));
     };
 
-    // Reset unread and trigger scroll when chat opens
+    // Reset unread when chat opens
     useEffect(() => {
         if (isChatOpen) {
             setUnreadCount(0);
-            // Increment scroll trigger to force scroll to bottom
-            setChatScrollTrigger(prev => prev + 1);
         }
     }, [isChatOpen]);
 
@@ -679,66 +638,33 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
         }));
     };
 
-    const handleAddBot = useCallback(async () => {
-        // Use functional update to prevent race condition
-        let shouldProceed = false;
-        setAddingBot(prev => {
-            if (prev) return prev; // Already adding, don't proceed
-            shouldProceed = true;
-            return true;
-        });
+    const handleAddBot = useCallback(async (difficulty: BotDifficulty): Promise<boolean> => {
+        setAddingBot(true);
+        const bot = await addBotToRoom(roomId, difficulty);
+        setAddingBot(false);
 
-        if (!shouldProceed) return;
-
-        try {
-            const result = await addBotToRoom(roomId, botDifficulty);
-            if (result) {
-                console.log("Bot added successfully:", result);
-                setBotDifficultyByUuid((prev) => ({
-                    ...prev,
-                    [result.uuid]: normalizeBotDifficulty(result.difficulty),
-                }));
-            } else {
-                console.error("Failed to add bot");
-                // Show error notification to user
-                addChatMessage({
-                    senderUuid: "SYSTEM",
-                    content: "Failed to add bot. Room may be full or you may not be the host."
-                });
-            }
-        } catch (error) {
-            console.error("Error adding bot:", error);
-            addChatMessage({
-                senderUuid: "SYSTEM",
-                content: "Failed to add bot. Please try again."
-            });
-        } finally {
-            setAddingBot(false);
+        if (!bot) {
+            notify("Could not add the bot. Please try again.");
+            return false;
         }
-    }, [roomId, botDifficulty, addChatMessage]);
+        setBotDifficultyByUuid((prev) => ({
+            ...prev,
+            [bot.uuid]: normalizeBotDifficulty(bot.difficulty),
+        }));
+        return true;
+    }, [roomId, notify]);
 
     const handleRemoveBot = useCallback(async (botUuid: string) => {
         try {
             const success = await removeBotFromRoom(roomId, botUuid);
             if (!success) {
                 console.error("Failed to remove bot");
-                addChatMessage({
-                    senderUuid: "SYSTEM",
-                    content: "Failed to remove bot. You may not be the host."
-                });
+                notify("Could not remove the bot. Please try again.");
             }
         } catch (error) {
             console.error("Error removing bot:", error);
         }
-    }, [roomId, addChatMessage]);
-
-    const handleKickPlayer = useCallback((playerUuid: string) => {
-        console.log("Kick player clicked", playerUuid);
-        addChatMessage({
-            senderUuid: "SYSTEM",
-            content: "Player removal is coming soon."
-        });
-    }, [addChatMessage]);
+    }, [roomId, notify]);
 
     // Check if current user is the host using UUID mapping
     // Find the UUID that maps to the current username and see if that UUID maps to the host
@@ -767,16 +693,39 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     const allHumansReady = humanPlayers.length > 0 && humanPlayers.length === readyHumanPlayers.length;
 
     const canStartGame = playerUuids.length === 4 && allHumansReady;
-    const canAddBot = !gameStarted && playerUuids.length < 4;
+
+    // "Play bots" on the home page lands here with a difficulty: fill the table, then deal.
+    const isConnected = connectionState === ConnectionState.CONNECTED;
+    const fillWithBots = (location.state as RoomLocationState | null)?.fillWithBots;
+    useEffect(() => {
+        if (!fillWithBots || !isConnected) return;
+
+        // Forget the request first, so that going back or refreshing does not repeat it
+        navigate(location.pathname, { replace: true, state: null });
+
+        const fillTable = async () => {
+            for (let seat = 0; seat < 3; seat++) {
+                if (!(await handleAddBot(fillWithBots))) return;
+            }
+            socketRef.current?.send(JSON.stringify({ type: "READY", payload: { is_ready: true } }));
+            setIsAutoDealing(true);
+        };
+        void fillTable();
+    }, [fillWithBots, handleAddBot, isConnected, location.pathname, navigate]);
+
+    useEffect(() => {
+        if (isAutoDealing && canStartGame && isHost) {
+            setIsAutoDealing(false);
+            handleStartGame();
+        }
+    }, [canStartGame, isAutoDealing, isHost]);
 
     const handleReturnToLobby = () => {
         console.log("Returning to lobby view");
 
         // Simply update local UI state - no backend coordination needed
         // The player is still in the room, just viewing the lobby instead of game
-        setGameStarted(false);
-        setGameData(null);
-        setActiveCardCounts({});
+        setGame(null);
         void getRoomStats(roomId)
             .then((stats) => {
                 setRoomStats(stats);
@@ -784,17 +733,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             .catch((error) => {
                 console.error("Failed to refresh room stats after returning to lobby:", error);
             });
-    };
-
-    const handleCopyRoomLink = async () => {
-        const roomUrl = `${window.location.origin}/room/${roomId}`;
-        try {
-            await navigator.clipboard.writeText(roomUrl);
-            setLinkCopied(true);
-            setTimeout(() => setLinkCopied(false), 2000);
-        } catch (error) {
-            console.error("Failed to copy link:", error);
-        }
     };
 
     const handleLeaveRoom = () => {
@@ -818,288 +756,95 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
         }
     };
 
-    // Connection status indicator component
-    const ConnectionIndicator = () => {
-        const getStatusConfig = () => {
-            switch (connectionState) {
-                case ConnectionState.CONNECTED:
-                    return {
-                        icon: Wifi,
-                        text: "Connected",
-                        className: "text-green-600 dark:text-green-400"
-                    };
-                case ConnectionState.CONNECTING:
-                    return {
-                        icon: Wifi,
-                        text: "Connecting...",
-                        className: "text-yellow-600 dark:text-yellow-400 animate-pulse"
-                    };
-                case ConnectionState.RECONNECTING:
-                    return {
-                        icon: WifiOff,
-                        text: "Reconnecting...",
-                        className: "text-orange-600 dark:text-orange-400 animate-pulse"
-                    };
-                case ConnectionState.DISCONNECTED:
-                    return {
-                        icon: WifiOff,
-                        text: "Disconnected",
-                        className: "text-gray-600 dark:text-gray-400"
-                    };
-                case ConnectionState.FAILED:
-                    return {
-                        icon: WifiOff,
-                        text: "Connection Failed",
-                        className: "text-red-600 dark:text-red-400"
-                    };
-                case ConnectionState.CONNECTED_ELSEWHERE:
-                    return {
-                        icon: WifiOff,
-                        text: "Other tab",
-                        className: "text-amber-600 dark:text-amber-400"
-                    };
-            }
-        };
+    // The seal already marks bots, so drop the " Bot" that the server adds to their names
+    const seatNames = useMemo(
+        () =>
+            Object.fromEntries(
+                Object.entries(uuidToName).map(([uuid, name]) => [
+                    uuid,
+                    botUuids.has(uuid) ? name.replace(/ Bot$/, "") : name,
+                ])
+            ),
+        [botUuids, uuidToName]
+    );
 
-        const config = getStatusConfig();
-        const Icon = config.icon;
+    // Our own choice shows at once, and still shows if the server does not store avatars yet
+    const seatAvatars = currentUserUuid && avatar ? { ...avatars, [currentUserUuid]: avatar } : avatars;
 
-        return (
-            <div className={cn("flex items-center gap-1.5 text-xs sm:text-sm", config.className)}>
-                <Icon className="h-3 w-3 sm:h-4 sm:w-4" />
-                <span className="hidden sm:inline">{config.text}</span>
-            </div>
-        );
-    };
+    const openChat = () => setIsChatOpen(true);
+    const headerProps = { connectionState, notice, unreadCount, onOpenChat: openChat };
 
-    const duplicateConnectionOverlay = connectedElsewhere ? (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 px-4 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-lg border border-amber-300 bg-background p-5 shadow-xl dark:border-amber-800">
-                <div className="mb-4 flex items-start gap-3">
-                    <div className="mt-0.5 rounded-full bg-amber-500/15 p-2 text-amber-700 dark:text-amber-300">
-                        <WifiOff className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0">
-                        <h2 className="text-lg font-semibold">Room open in another tab</h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            This tab is no longer active.
-                        </p>
-                    </div>
-                </div>
-                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <Button variant="outline" onClick={() => navigate("/")}>
-                        Home
-                    </Button>
-                    <Button onClick={() => window.location.reload()}>
-                        Use this tab
-                    </Button>
-                </div>
-            </div>
-        </div>
-    ) : null;
-
-    // If game has started, show the GameScreen (only after we know self uuid for consistent identity)
-    if (gameStarted && gameData && (selfUuid || Object.keys(uuidToName).find((uuid) => uuidToName[uuid] === username))) {
-        return (
-            <>
+    return (
+        <>
+            {/* Wait for our own uuid, because the game is laid out around it */}
+            {game && currentUserUuid ? (
                 <GameScreen
-                    username={username}
+                    {...headerProps}
+                    uuid={currentUserUuid}
                     roomId={roomId}
-                    uuid={selfUuid || Object.keys(uuidToName).find((uuid) => uuidToName[uuid] === username) || username}
                     socket={socketRef.current}
-                    initialGameData={gameData}
-                    mapping={uuidToName}
+                    initialGame={game}
+                    mapping={seatNames}
+                    avatars={seatAvatars}
                     botUuids={botUuids}
                     botDifficultyByUuid={botDifficultyByUuid}
                     onReturnToLobby={handleReturnToLobby}
-                    connectionState={connectionState}
+                    onExit={() => navigate("/")}
                 />
-                {duplicateConnectionOverlay}
-            </>
-        );
-    }
+            ) : (
+                <RoomLobby
+                    {...headerProps}
+                    roomId={roomId}
+                    players={playerUuids}
+                    mapping={seatNames}
+                    avatars={seatAvatars}
+                    botUuids={botUuids}
+                    botDifficultyByUuid={botDifficultyByUuid}
+                    readyPlayers={readyPlayers}
+                    connectedPlayers={connectedPlayers}
+                    currentUserUuid={currentUserUuid}
+                    hostUuid={derivedHostUuid}
+                    playerStats={roomStats?.player_stats}
+                    isAddingBot={addingBot}
+                    canStartGame={canStartGame}
+                    onAddBot={handleAddBot}
+                    onRemoveBot={handleRemoveBot}
+                    onToggleReady={handleToggleReady}
+                    onStartGame={handleStartGame}
+                    onLeave={handleLeaveRoom}
+                />
+            )}
 
-    // Otherwise show the home/room interface
-    return (
-        <div className="flex h-[calc(100vh-60px)] w-full flex-col overflow-hidden px-2 py-3 sm:px-4 sm:py-6">
-            {duplicateConnectionOverlay}
-            <div className="mx-auto flex h-full w-full max-w-6xl flex-1 flex-col gap-3 sm:gap-6 overflow-hidden">
-                <header className="flex flex-col gap-2 sm:gap-4 rounded-lg border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-2 sm:p-4 md:p-6 shadow-sm dark:border-blue-800 dark:from-blue-950 dark:to-indigo-950">
-                    <div className="flex flex-row items-center justify-between gap-2">
-                        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                            <h2 className="text-base sm:text-xl md:text-3xl font-bold text-blue-700 dark:text-blue-400 truncate max-w-[180px] sm:max-w-none sm:break-all">
-                                {roomId}
-                            </h2>
-                            <div className="flex items-center gap-2">
-                                <p className="text-xs sm:text-sm text-blue-600/70 dark:text-blue-400/70 hidden sm:block">Game Room</p>
-                                <ConnectionIndicator />
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                            <button
-                                onClick={handleCopyRoomLink}
-                                className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg border border-blue-300 bg-white px-2 py-1.5 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-medium text-blue-700 transition-all hover:bg-blue-50 hover:shadow-md active:scale-95 dark:border-blue-700 dark:bg-blue-900/50 dark:text-blue-300 dark:hover:bg-blue-900/70"
-                            >
-                                {linkCopied ? (
-                                    <>
-                                        <Check className="h-3 w-3 sm:h-4 sm:w-4" />
-                                        <span className="hidden sm:inline">Link Copied!</span>
-                                        <span className="sm:hidden">Copied!</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Copy className="h-3 w-3 sm:h-4 sm:w-4" />
-                                        <span className="hidden sm:inline">Invite Friends</span>
-                                        <span className="sm:hidden">Invite</span>
-                                    </>
-                                )}
-                            </button>
-                            <button
-                                onClick={handleLeaveRoom}
-                                className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg border border-red-300 bg-white px-2 py-1.5 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-medium text-red-700 transition-all hover:bg-red-50 hover:shadow-md active:scale-95 dark:border-red-700 dark:bg-red-900/50 dark:text-red-300 dark:hover:bg-red-900/70"
-                            >
-                                <LogOut className="h-3 w-3 sm:h-4 sm:w-4" />
-                                <span className="hidden sm:inline">Leave Room</span>
-                                <span className="sm:hidden">Leave</span>
-                            </button>
-                        </div>
-                    </div>
-                </header>
+            <ChatDialog
+                open={isChatOpen}
+                onOpenChange={setIsChatOpen}
+                messages={displayMessages}
+                onSend={sendChatMessage}
+            />
 
-                {/* Connection Status Banner */}
-                {(connectionState === ConnectionState.RECONNECTING || connectionState === ConnectionState.FAILED) && (
-                    <div className={cn(
-                        "flex items-center justify-center gap-2 rounded-lg px-3 py-2 sm:px-4 sm:py-3 text-sm font-medium shadow-md animate-in slide-in-from-top duration-300",
-                        connectionState === ConnectionState.RECONNECTING
-                            ? "bg-orange-100 text-orange-900 border border-orange-300 dark:bg-orange-950 dark:text-orange-200 dark:border-orange-800"
-                            : "bg-red-100 text-red-900 border border-red-300 dark:bg-red-950 dark:text-red-200 dark:border-red-800"
-                    )}>
-                        <WifiOff className="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0 animate-pulse" />
-                        <span className="text-xs sm:text-sm">
-                            {connectionState === ConnectionState.RECONNECTING
-                                ? "Connection lost. Reconnecting..."
-                                : "Connection failed. Please refresh the page."}
-                        </span>
-                    </div>
-                )}
-
-                <div className="flex flex-1 flex-col gap-3 sm:gap-6 overflow-hidden md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                    <div className="flex flex-col gap-3 sm:gap-6 overflow-auto md:pr-2">
-                        <PlayerList
-                            players={playerUuids}
-                            mapping={uuidToName}
-                            botUuids={botUuids}
-                            readyPlayers={readyPlayers}
-                            connectedPlayers={connectedPlayers}
-                            currentUserUuid={currentUserUuid}
-                            currentUsername={username}
-                            hostUuid={derivedHostUuid}
-                            isHost={isHost}
-                            addingBot={addingBot}
-                            botDifficulty={botDifficulty}
-                            botDifficultyByUuid={botDifficultyByUuid}
-                            canAddBot={canAddBot}
-                            playerStats={roomStats?.player_stats}
-                            activeCardCounts={activeCardCounts}
-                            gamesPlayed={roomStats?.games_played || 0}
-                            onBotDifficultyChange={setBotDifficulty}
-                            onAddBot={handleAddBot}
-                            onRemoveBot={handleRemoveBot}
-                            onKickPlayer={handleKickPlayer}
-                            onToggleReady={handleToggleReady}
-                        />
-
-                        {isHost && (
-                            <div className="flex justify-center">
-                                <Button
-                                    size="lg"
-                                    onClick={handleStartGame}
-                                    disabled={!canStartGame}
-                                    className={cn(
-                                        "min-w-[200px]",
-                                        canStartGame ? "bg-green-500 hover:bg-green-600" : "bg-slate-300 text-slate-500"
-                                    )}
-                                >
-                                    {playerUuids.length < 4
-                                        ? "Waiting for players..."
-                                        : !allHumansReady
-                                            ? "Waiting for players to ready..."
-                                            : "Start Game"}
-                                </Button>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="hidden md:flex min-h-[300px] md:min-h-0 flex-col overflow-hidden">
-                        <ChatBox messages={displayMessages} onSendMessage={sendChatMessage} />
-                    </div>
-                </div>
-            </div>
-            {/* Mobile chat floating action button */}
-            <button
-                type="button"
-                onClick={() => setIsChatOpen(true)}
-                aria-label="Open chat"
-                className="md:hidden fixed bottom-5 right-5 z-40 inline-flex items-center justify-center h-12 w-12 rounded-full bg-primary text-primary-foreground shadow-lg active:scale-95"
-            >
-                <MessageSquare className="h-5 w-5" />
-                {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 inline-flex min-h-[20px] min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-semibold leading-none text-white">
-                        {unreadCount}
-                    </span>
-                )}
-            </button>
-
-            {/* Mobile chat drawer (Dialog) */}
-            <Dialog open={isChatOpen} onOpenChange={setIsChatOpen}>
-                <DialogContent
-                    hideCloseButton
-                    className={cn(
-                        "md:hidden fixed bottom-0 left-0 right-0 top-auto mx-0 w-full max-w-none p-0 max-h-[70dvh]",
-                        // Rounded corners and border
-                        "rounded-t-2xl border-t border-x border-border/50",
-                        // Shadow for depth
-                        "shadow-[0_-4px_20px_rgba(0,0,0,0.15)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.4)]",
-                        // Smooth slide-up animation
-                        "data-[state=open]:animate-in data-[state=closed]:animate-out",
-                        "data-[state=open]:slide-in-from-bottom-full data-[state=closed]:slide-out-to-bottom-full",
-                        "data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0",
-                        "duration-300 ease-out"
-                    )}
-                >
-                    <div className="flex flex-col h-full max-h-[70dvh]">
-                        {/* Drag handle indicator */}
-                        <div className="flex justify-center pt-2 pb-1 flex-shrink-0">
-                            <div className="w-10 h-1 rounded-full bg-muted-foreground/30" />
-                        </div>
-                        {/* Header with close button */}
-                        <div className="relative flex items-center justify-between border-b border-border/50 bg-background/95 backdrop-blur-sm px-4 py-2.5 flex-shrink-0">
-                            <h2 className="text-base font-semibold">Chat</h2>
-                            <DialogClose
-                                aria-label="Close chat"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-muted/70 text-foreground/80 backdrop-blur transition-all hover:bg-muted hover:scale-105 focus:outline-none focus:ring-2 focus:ring-ring active:scale-95"
-                            >
-                                ✕
-                            </DialogClose>
-                        </div>
-                        {/* Chat content with proper scrolling */}
-                        <div className="flex-1 p-3 min-h-0 overflow-hidden">
-                            <ChatBox
-                                messages={displayMessages}
-                                onSendMessage={(msg) => {
-                                    sendChatMessage(msg);
-                                }}
-                                draftValue={mobileChatDraft}
-                                onDraftChange={setMobileChatDraft}
-                                hideCard={true}
-                                keepFocusAfterSend={true}
-                                scrollTrigger={chatScrollTrigger}
-                            />
-                        </div>
+            {/* No onOpenChange: this tab has lost its seat, so one of the buttons has to be used */}
+            <Dialog open={connectedElsewhere}>
+                <DialogContent title="Room open in another tab" hideCloseButton className={cn(CENTERED_DIALOG, "gap-4")}>
+                    <p className="text-muted-foreground">This tab is no longer active.</p>
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => navigate("/")}
+                            className="press h-12 flex-1 rounded-xl border-[1.5px] font-medium"
+                        >
+                            Home
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => window.location.reload()}
+                            className="press h-12 flex-1 rounded-xl bg-primary font-medium text-primary-foreground"
+                        >
+                            Use this tab
+                        </button>
                     </div>
                 </DialogContent>
             </Dialog>
-        </div>
+        </>
     );
 };
 

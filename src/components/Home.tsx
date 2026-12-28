@@ -1,163 +1,147 @@
-import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useEffect, useCallback } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { RefreshCw } from "lucide-react";
 import { createRoom, getCurrentRoom, getRooms, leaveRoom, RoomResponse } from "../services/api";
-import { BarChart3, LogOut, RefreshCw, RotateCw } from "lucide-react";
-import { Card, CardContent } from "./ui/card";
-import { Button } from "./ui/button";
-import { ScrollArea } from "./ui/scroll-area";
-import { Badge } from "./ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { useSessionContext } from "../contexts/SessionContext";
+import { BOT_SEAL_ID } from "../data/seals";
 import { cn } from "../lib/utils";
 import AboutBigTwo from "./AboutBigTwo";
+import CardFace from "./CardFace";
+import { RoomLocationState } from "./GameRoom";
+import { BOT_LEVELS } from "./RoomLobby";
+import Seal from "./Seal";
+import SealPicker from "./SealPicker";
 import SeoHead from "./SeoHead";
-
-interface HomeProps {
-    onJoinRoom: (roomId: string) => void;
-    userUuid: string;
-}
+import { CENTERED_DIALOG, Dialog, DialogContent } from "./ui/dialog";
 
 type RoomListItem = RoomResponse & {
     isCurrentRoom?: boolean;
     isDisconnected?: boolean;
 };
 
-const Home: React.FC<HomeProps> = ({ onJoinRoom, userUuid }) => {
-    const [rooms, setRooms] = useState<RoomListItem[]>([]);
-    const [isLeavingRoom, setIsLeavingRoom] = useState(false);
-    const [pendingRoomId, setPendingRoomId] = useState<string | null>(null);
+const SEATS = 4;
+const TILE =
+    "press relative h-[142px] overflow-hidden rounded-[18px] text-left disabled:opacity-70 sm:h-[220px] sm:flex-1";
+const TILE_LABEL =
+    "absolute bottom-[18px] left-5 text-2xl font-medium leading-[1.08] tracking-[-0.02em] sm:bottom-6 sm:left-7 sm:text-[32px]";
+const ROW_BUTTON = "press h-11 flex-shrink-0 rounded-[10px] px-[18px] text-base font-medium disabled:opacity-60";
 
-    const fetchRooms = async () => {
-        const [availableRooms, currentRoom] = await Promise.all([
-            getRooms(),
-            getCurrentRoom(),
+const TileCards = () => (
+    <span
+        aria-hidden="true"
+        className="absolute right-[38px] top-6 h-24 w-[138px] origin-top-right max-[359px]:right-5 max-[359px]:scale-[.85] sm:right-16 sm:top-10 sm:scale-[1.5]"
+    >
+        {["JS", "KD", "2H"].map((card, index) => (
+            <span
+                key={card}
+                className="absolute top-0 block h-24 w-[68px] rounded-[7px] bg-[#fffdf8] shadow-[-10px_0_16px_-8px_rgba(0,0,0,.35)]"
+                style={{ left: index * 35, transform: `rotate(${[-16, -2, 12][index]}deg)`, transformOrigin: "50% 120%" }}
+            >
+                <CardFace card={card} rankSize={29} suitSize={18} padding={8} />
+            </span>
+        ))}
+    </span>
+);
+
+const Home: React.FC = () => {
+    const navigate = useNavigate();
+    const { username, userUuid, avatar } = useSessionContext();
+    const [rooms, setRooms] = useState<RoomListItem[] | null>(null);
+    const [isBusy, setIsBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [isPickingSeal, setIsPickingSeal] = useState(false);
+    const [isPickingBots, setIsPickingBots] = useState(false);
+
+    const fetchRooms = useCallback(async () => {
+        const [availableRooms, currentRoom] = await Promise.all([getRooms(), getCurrentRoom()]);
+
+        if (!currentRoom || !(currentRoom.has_active_game || currentRoom.room.player_count < SEATS)) {
+            setRooms(availableRooms);
+            return;
+        }
+
+        setRooms([
+            { ...currentRoom.room, isCurrentRoom: true, isDisconnected: !currentRoom.is_connected },
+            ...availableRooms.filter((room) => room.id !== currentRoom.room.id),
         ]);
-
-        if (!currentRoom) {
-            setRooms(availableRooms);
-            return;
-        }
-
-        const canShowCurrentRoom = currentRoom.has_active_game || currentRoom.room.player_count < 4;
-        if (!canShowCurrentRoom) {
-            setRooms(availableRooms);
-            return;
-        }
-
-        const currentRoomRow: RoomListItem = {
-            ...currentRoom.room,
-            isCurrentRoom: true,
-            isDisconnected: !currentRoom.is_connected,
-        };
-        const otherRooms = availableRooms.filter((room) => room.id !== currentRoom.room.id);
-        setRooms([currentRoomRow, ...otherRooms]);
-    };
-
-    useEffect(() => {
-        fetchRooms();
     }, []);
 
-    const handleCreateRoom = async () => {
-        const newRoom = await createRoom(userUuid);
-        if (newRoom) {
-            setRooms([...rooms, newRoom]);
-            console.log("Rooms:", rooms);
-            onJoinRoom(newRoom.id);
-        };
-    }
+    useEffect(() => {
+        void fetchRooms();
+    }, [fetchRooms]);
+
+    const handleCreateRoom = async (state?: RoomLocationState) => {
+        setIsBusy(true);
+        setError(null);
+        const room = await createRoom(userUuid);
+        setIsBusy(false);
+        setIsPickingBots(false);
+        if (room) {
+            navigate(`/room/${room.id}`, { state });
+        } else {
+            setError("Could not open a table. Please try again.");
+        }
+    };
 
     const handleLeaveCurrentRoom = async (roomId: string) => {
-        setIsLeavingRoom(true);
+        setIsBusy(true);
         const didLeave = await leaveRoom(roomId);
-        setIsLeavingRoom(false);
-
+        setIsBusy(false);
         if (didLeave) {
             await fetchRooms();
+        } else {
+            setError("Could not leave the room. Please try again.");
         }
     };
 
-    const handleJoinClick = (roomId: string) => {
-        if (pendingRoomId) {
-            return;
-        }
-
-        setPendingRoomId(roomId);
-        onJoinRoom(roomId);
-    };
-
-    const getRoomRowClassName = (room: RoomListItem) => cn(
-        room.isCurrentRoom && "border-l-4 border-l-sky-500 bg-sky-500/10 dark:bg-sky-400/10",
-        room.isDisconnected && "border-l-amber-500 bg-amber-500/15 dark:bg-amber-400/15"
-    );
-
-    const getRoomStatusBadge = (room: RoomListItem) => {
-        if (room.isDisconnected) {
-            return (
-                <Badge className="bg-amber-600 text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-amber-950">
-                    Disconnected
-                </Badge>
-            );
-        }
-
-        if (room.isCurrentRoom) {
-            return (
-                <Badge className="bg-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500 dark:text-sky-950">
-                    Your room
-                </Badge>
-            );
-        }
-
-        return (
-            <Badge
-                variant={room.status === 'waiting' ? 'default' : 'secondary'}
-                className={cn(
-                    room.status === 'waiting' && "bg-green-600 hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-800"
+    const renderRoom = (room: RoomListItem) => (
+        <li key={room.id} className="flex min-h-[68px] flex-wrap items-center gap-x-4 gap-y-1 border-t py-2">
+            <div className="min-w-0 flex-1">
+                <p className="truncate text-[17px] font-medium">{room.id}</p>
+                {room.isCurrentRoom && (
+                    <p className="text-[15px] leading-5 text-muted-foreground">
+                        {room.isDisconnected ? "Your seat is kept" : "Your room"}
+                    </p>
                 )}
-            >
-                {room.status}
-            </Badge>
-        );
-    };
-
-    const renderRoomActions = (room: RoomListItem) => {
-        if (!room.isCurrentRoom) {
-            return (
-                <Button
-                    onClick={() => handleJoinClick(room.id)}
-                    size="sm"
-                    variant="secondary"
-                    disabled={pendingRoomId === room.id}
-                    className="flex-shrink-0"
-                >
-                    Join
-                </Button>
-            );
-        }
-
-        return (
-            <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                    onClick={() => handleJoinClick(room.id)}
-                    size="sm"
-                    variant="default"
-                    disabled={pendingRoomId === room.id}
-                    className="flex-shrink-0"
-                >
-                    <RotateCw className="h-4 w-4" />
-                    Rejoin
-                </Button>
-                <Button
-                    onClick={() => handleLeaveCurrentRoom(room.id)}
-                    size="sm"
-                    variant="outline"
-                    disabled={isLeavingRoom}
-                    className="flex-shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                >
-                    <LogOut className="h-4 w-4" />
-                    Leave
-                </Button>
             </div>
-        );
-    };
+            <div
+                role="img"
+                aria-label={`${room.player_count} of ${SEATS} players`}
+                className={cn("flex gap-[5px]", room.isCurrentRoom && "hidden xs:flex")}
+            >
+                {Array.from({ length: SEATS }, (_, seat) => (
+                    <span
+                        key={seat}
+                        className={cn(
+                            "h-3 w-3 rounded-[3px]",
+                            seat < room.player_count ? "bg-low" : "border-[1.5px] border-muted-foreground/60"
+                        )}
+                    />
+                ))}
+            </div>
+            <div className="flex gap-2">
+                {room.isCurrentRoom && (
+                    <button
+                        type="button"
+                        aria-label={`Leave ${room.id}`}
+                        disabled={isBusy}
+                        onClick={() => handleLeaveCurrentRoom(room.id)}
+                        className={cn(ROW_BUTTON, "border-[1.5px]")}
+                    >
+                        Leave
+                    </button>
+                )}
+                <button
+                    type="button"
+                    aria-label={`${room.isCurrentRoom ? "Rejoin" : "Join"} ${room.id}`}
+                    onClick={() => navigate(`/room/${room.id}`)}
+                    className={cn(ROW_BUTTON, room.isCurrentRoom ? "bg-primary text-primary-foreground" : "bg-card")}
+                >
+                    {room.isCurrentRoom ? "Rejoin" : "Join"}
+                </button>
+            </div>
+        </li>
+    );
 
     return (
         <>
@@ -166,163 +150,155 @@ const Home: React.FC<HomeProps> = ({ onJoinRoom, userUuid }) => {
                 description="Play Big Two online in a clean browser app. Create private games with friends, practice against bots, and track stats and recent match history."
                 canonicalPath="/"
             />
-            <div className="flex min-h-[calc(100vh-60px)] items-start justify-center px-2 py-4 sm:px-4 sm:py-8">
-                <div className="flex w-full max-w-7xl flex-col gap-3 sm:gap-4">
-                {/* Hero Section - SEO optimized with H1, visible on all devices */}
-                <section className="text-center px-2" aria-label="Welcome">
-                    <h1 className="text-xl font-bold mb-1 sm:text-2xl lg:text-3xl">Big Two Online With Friends, Bots, Stats And Match History</h1>
-                    <p className="text-xs text-muted-foreground sm:text-sm">Play Big 2 in a clean browser app. Start private games with friends, practice against bots, and track your recent results.</p>
-                    <div className="mt-3 flex justify-center">
-                        <Button asChild variant="outline" size="sm">
-                            <Link to="/me/stats">
-                                <BarChart3 className="h-4 w-4" />
-                                View My Stats
-                            </Link>
-                        </Button>
+            <div className="mx-auto flex w-full max-w-[1196px] flex-col gap-6 px-4 py-4 sm:gap-9 sm:px-6 sm:py-6">
+                <button
+                    type="button"
+                    onClick={() => setIsPickingSeal(true)}
+                    className="press flex min-w-0 items-center gap-3.5 self-start rounded-2xl text-left sm:gap-5"
+                >
+                    <Seal playerUuid={userUuid} avatar={avatar} size={88} className="h-[60px] w-[60px] sm:h-[88px] sm:w-[88px]" />
+                    <span className="min-w-0">
+                        <span className="block break-words text-[26px] font-medium leading-tight tracking-[-0.02em] sm:text-[34px]">
+                            {username}
+                        </span>
+                        <span className="mt-0.5 block text-[15px] text-muted-foreground underline underline-offset-[3px]">
+                            Change seal
+                        </span>
+                    </span>
+                </button>
+
+                <section aria-label="Start a game">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-4">
+                        <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleCreateRoom()}
+                            className={cn(TILE, "bg-[#c5321f] text-[#fdf8ec]")}
+                        >
+                            <span className={TILE_LABEL}>
+                                Play with
+                                <br />
+                                friends
+                            </span>
+                            <TileCards />
+                        </button>
+                        <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setIsPickingBots(true)}
+                            className={cn(TILE, "bg-[#e2a72b] text-[#3b1d08]")}
+                        >
+                            <span className={TILE_LABEL}>
+                                Play
+                                <br />
+                                bots
+                            </span>
+                            <img
+                                src={`/seals/${BOT_SEAL_ID}.svg`}
+                                alt=""
+                                className="absolute right-[18px] top-[17px] h-[108px] w-[108px] sm:right-8 sm:top-[30px] sm:h-40 sm:w-40"
+                            />
+                        </button>
                     </div>
+                    {error && (
+                        <p role="alert" className="mt-3 text-destructive">
+                            {error}
+                        </p>
+                    )}
                 </section>
 
-                    <div className="flex w-full flex-col gap-4 sm:gap-6 lg:flex-row">
-                        {/* Room List Section */}
-                        <section className="flex-1">
-                            <Card>
-                                <CardContent className="space-y-3 p-3 sm:space-y-4 sm:p-6 lg:space-y-6 lg:p-8">
-                            <header className="flex flex-row items-center justify-between gap-2">
-                                <h2 className="text-lg font-bold sm:text-xl lg:text-2xl">Available Rooms</h2>
-                                <div className="flex items-center gap-2">
-                                    <Button
-                                        onClick={handleCreateRoom}
-                                        className="bg-green-600 hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-800 text-xs sm:text-sm"
-                                        size="sm"
-                                    >
-                                        <span className="hidden sm:inline">Create Room</span>
-                                        <span className="sm:hidden">Create</span>
-                                    </Button>
-                                    <Button
-                                        onClick={fetchRooms}
-                                        variant="outline"
-                                        size="icon"
-                                        title="Refresh rooms"
-                                        className="transition-transform hover:rotate-180 h-8 w-8 sm:h-9 sm:w-9"
-                                    >
-                                        <RefreshCw className="h-4 w-4 sm:h-5 sm:w-5" />
-                                    </Button>
-                                </div>
-                            </header>
+                <section>
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-[15px] text-muted-foreground">Open rooms</h2>
+                        <button
+                            type="button"
+                            aria-label="Refresh rooms"
+                            title="Refresh rooms"
+                            onClick={fetchRooms}
+                            className="press -mr-3 grid h-11 w-11 place-items-center rounded-full text-muted-foreground"
+                        >
+                            <RefreshCw className="h-5 w-5" />
+                        </button>
+                    </div>
+                    {rooms?.length === 0 ? (
+                        <p className="border-t py-5 text-muted-foreground">
+                            No open rooms. Start one with “Play with friends”.
+                        </p>
+                    ) : (
+                        <ul className="sm:grid sm:grid-cols-2 sm:gap-x-14">{rooms?.map(renderRoom)}</ul>
+                    )}
+                </section>
 
-                            <ScrollArea className="h-80 sm:h-96 rounded-md border">
-                                {rooms.length === 0 ? (
-                                    <p className="py-12 text-center italic text-muted-foreground">
-                                        No available rooms. Create one!
-                                    </p>
-                                ) : (
-                                    <>
-                                        {/* Mobile: Card layout */}
-                                        <div className="flex flex-col gap-2 p-2 sm:hidden">
-                                            {rooms.map((room) => (
-                                                <div
-                                                    key={room.id}
-                                                    className={cn(
-                                                        "flex items-center justify-between gap-2 rounded-lg border bg-card p-3",
-                                                        getRoomRowClassName(room)
-                                                    )}
-                                                >
-                                                    <div className="flex flex-col gap-1 min-w-0 flex-1">
-                                                        <span className="font-medium text-sm truncate max-w-[140px]">{room.id}</span>
-                                                        <div className="flex items-center gap-2">
-                                                            {getRoomStatusBadge(room)}
-                                                            <span className="text-xs text-muted-foreground">{room.player_count}/4</span>
-                                                        </div>
-                                                    </div>
-                                                    {renderRoomActions(room)}
-                                                </div>
-                                            ))}
-                                        </div>
-                                        {/* Desktop: Table layout */}
-                                        <Table className="hidden sm:table">
-                                            <TableHeader>
-                                                <TableRow>
-                                                    <TableHead>Room ID</TableHead>
-                                                    <TableHead>Status</TableHead>
-                                                    <TableHead>Players</TableHead>
-                                                    <TableHead>Action</TableHead>
-                                                </TableRow>
-                                            </TableHeader>
-                                            <TableBody>
-                                                {rooms.map((room) => (
-                                                    <TableRow key={room.id} className={getRoomRowClassName(room)}>
-                                                        <TableCell className="font-medium">{room.id}</TableCell>
-                                                        <TableCell>{getRoomStatusBadge(room)}</TableCell>
-                                                        <TableCell>{room.player_count}/4</TableCell>
-                                                        <TableCell>{renderRoomActions(room)}</TableCell>
-                                                    </TableRow>
-                                                ))}
-                                            </TableBody>
-                                        </Table>
-                                    </>
-                                )}
-                            </ScrollArea>
-                                </CardContent>
-                            </Card>
-                        </section>
-
-                        {/* About Big Two Section */}
-                        <aside className="hidden sm:block lg:w-96">
-                            <AboutBigTwo />
-                        </aside>
+                <section aria-label="About the game" className="grid gap-x-14 gap-y-9 border-t pt-8 md:grid-cols-2">
+                    <div className="md:col-span-2">
+                        <h1 className="max-w-3xl text-2xl font-medium leading-tight tracking-[-0.02em] sm:text-[34px]">
+                            Big Two Online With Friends, Bots, Stats And Match History
+                        </h1>
+                        <p className="mt-2 max-w-2xl text-muted-foreground">
+                            Play Big 2 in a clean browser app. Start private games with friends, practice against bots, and track your recent results.
+                        </p>
                     </div>
 
-                    <section className="w-full">
-                        <Card>
-                            <CardContent className="space-y-3 p-4 sm:p-6">
-                                <h2 className="text-lg font-bold sm:text-xl">Big Two Guides</h2>
-                                <p className="text-sm text-muted-foreground">Learn the rules, improve your decisions, and then jump into a tracked match.</p>
-                                <ul className="list-disc space-y-1 pl-5 text-sm">
-                                    <li><Link className="underline text-primary" to="/how-to-play">How to Play Big Two</Link></li>
-                                    <li><Link className="underline text-primary" to="/rules">Big Two Rules and Rankings</Link></li>
-                                    <li><Link className="underline text-primary" to="/strategy">Big Two Strategy Tips</Link></li>
-                                    <li><Link className="underline text-primary" to="/faq">Big Two FAQ</Link></li>
-                                </ul>
-                            </CardContent>
-                        </Card>
-                    </section>
+                    <AboutBigTwo />
 
-                    <section className="w-full">
-                        <Card>
-                            <CardContent className="space-y-3 p-4 sm:p-6">
-                                <h2 className="text-lg font-bold sm:text-xl">Big Two Around The World</h2>
-                                <p className="text-sm text-muted-foreground">
-                                    Big Two is also known by several regional names. If you searched for one of these, you are in the right place.
-                                </p>
-                                <ul className="list-disc space-y-1 pl-5 text-sm">
-                                    <li><Link className="underline text-primary" to="/pusoy-dos">Pusoy Dos online</Link></li>
-                                    <li><Link className="underline text-primary" to="/dai-di">Dai Di online</Link></li>
-                                    <li><Link className="underline text-primary" to="/choh-dai-di">Choh Dai Di online</Link></li>
-                                    <li><Link className="underline text-primary" to="/capsa-banting">Capsa Banting online</Link></li>
-                                </ul>
-                            </CardContent>
-                        </Card>
-                    </section>
+                    <div className="space-y-9">
+                        <section className="space-y-2">
+                            <h2 className="text-xl font-medium">Big Two Guides</h2>
+                            <p className="text-muted-foreground">Learn the rules, improve your decisions, and then jump into a tracked match.</p>
+                            <ul className="space-y-1.5 underline underline-offset-[3px]">
+                                <li><Link to="/how-to-play">How to Play Big Two</Link></li>
+                                <li><Link to="/rules">Big Two Rules and Rankings</Link></li>
+                                <li><Link to="/strategy">Big Two Strategy Tips</Link></li>
+                                <li><Link to="/faq">Big Two FAQ</Link></li>
+                            </ul>
+                        </section>
 
-                    <section className="w-full">
-                        <Card>
-                            <CardContent className="space-y-4 p-4 sm:p-6">
-                                <h2 className="text-lg font-bold sm:text-xl">Play Big Two Against A Trained AI Agent</h2>
-                                <p className="text-sm text-muted-foreground">
-                                    Want a tougher challenge? You can play Big Two online against our AI bot, built with self-play and reinforcement learning.
-                                </p>
-                                <p className="text-sm text-muted-foreground">
-                                    In simple terms: the AI practices by playing thousands of Big Two games against versions of itself, then learns which moves help it win more often.
-                                    Over time, it gets better at timing, hand control, and endgame decisions.
-                                </p>
-                                <p className="text-sm text-muted-foreground">
-                                    If you are learning Big 2 strategy, this is a practical way to improve fast. Join a room, invite friends, or test your skill against the AI and then review your stats and recent completed matches.
-                                </p>
-                            </CardContent>
-                        </Card>
+                        <section className="space-y-2">
+                            <h2 className="text-xl font-medium">Big Two Around The World</h2>
+                            <p className="text-muted-foreground">
+                                Big Two is also known by several regional names. If you searched for one of these, you are in the right place.
+                            </p>
+                            <ul className="space-y-1.5 underline underline-offset-[3px]">
+                                <li><Link to="/pusoy-dos">Pusoy Dos online</Link></li>
+                                <li><Link to="/dai-di">Dai Di online</Link></li>
+                                <li><Link to="/choh-dai-di">Choh Dai Di online</Link></li>
+                                <li><Link to="/capsa-banting">Capsa Banting online</Link></li>
+                            </ul>
+                        </section>
+                    </div>
+
+                    <section className="max-w-3xl space-y-2 text-muted-foreground md:col-span-2">
+                        <h2 className="text-xl font-medium text-foreground">Play Big Two Against A Trained AI Agent</h2>
+                        <p>
+                            Want a tougher challenge? You can play Big Two online against our AI bot, built with self-play and reinforcement learning.
+                        </p>
+                        <p>
+                            In simple terms: the AI practices by playing thousands of Big Two games against versions of itself, then learns which moves help it win more often.
+                            Over time, it gets better at timing, hand control, and endgame decisions.
+                        </p>
+                        <p>
+                            If you are learning Big 2 strategy, this is a practical way to improve fast. Join a room, invite friends, or test your skill against the AI and then review your stats and recent completed matches.
+                        </p>
                     </section>
-                </div>
+                </section>
             </div>
+
+            <SealPicker open={isPickingSeal} onOpenChange={setIsPickingSeal} />
+            <Dialog open={isPickingBots} onOpenChange={setIsPickingBots}>
+                <DialogContent title="How strong?" className={cn(CENTERED_DIALOG, "gap-2")}>
+                    {BOT_LEVELS.map(({ value, label }) => (
+                        <button
+                            key={value}
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleCreateRoom({ fillWithBots: value })}
+                            className="press h-14 rounded-xl bg-background text-[17px] font-medium disabled:opacity-60"
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </DialogContent>
+            </Dialog>
         </>
     );
 };
