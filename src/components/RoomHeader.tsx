@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, MessageCircle, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import { ConnectionState } from "../services/websocket-reconnect";
 import SettingsDialog from "./SettingsDialog";
 
@@ -8,20 +8,18 @@ const CONNECTION_MESSAGES: Partial<Record<ConnectionState, string>> = {
     [ConnectionState.FAILED]: "Could not reconnect. Refresh the page.",
 };
 
-const BUTTON = "press relative grid h-11 w-11 flex-shrink-0 place-items-center rounded-full";
+const BUTTON = "press grid h-11 w-11 flex-shrink-0 place-items-center rounded-full";
 
 interface RoomHeaderProps {
     backLabel: string;
     onBack: () => void;
-    unreadCount: number;
-    onOpenChat: () => void;
     connectionState: ConnectionState;
     /** Something the player should know, such as an error from the server. */
     notice: string | null;
 }
 
 /** Top bar shared by the room and the game. */
-const RoomHeader = ({ backLabel, onBack, unreadCount, onOpenChat, connectionState, notice }: RoomHeaderProps) => {
+const RoomHeader = ({ backLabel, onBack, connectionState, notice }: RoomHeaderProps) => {
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
     return (
@@ -32,20 +30,6 @@ const RoomHeader = ({ backLabel, onBack, unreadCount, onOpenChat, connectionStat
             <p role="status" className="min-w-0 flex-1 text-center text-sm leading-tight text-low">
                 {CONNECTION_MESSAGES[connectionState] ?? notice}
             </p>
-            <button
-                type="button"
-                aria-label={unreadCount > 0 ? `Open chat, ${unreadCount} unread` : "Open chat"}
-                title="Chat"
-                onClick={onOpenChat}
-                className={BUTTON}
-            >
-                <MessageCircle className="h-[22px] w-[22px]" />
-                {unreadCount > 0 && (
-                    <span className="figures absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-low px-1 text-center text-xs font-bold leading-[18px] text-background">
-                        {unreadCount}
-                    </span>
-                )}
-            </button>
             <button
                 type="button"
                 aria-label="Settings"

@@ -8,8 +8,6 @@ Currently, two official plugins are available:
 - [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
 
 
-## TODO
-- chatbox should scroll to the bottom or always be at bottom even when new messages come in
 
 
 

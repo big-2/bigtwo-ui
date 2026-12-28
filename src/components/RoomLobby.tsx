@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link as LinkIcon } from "lucide-react";
 import { cn } from "../lib/utils";
 import { ConnectionState } from "../services/websocket-reconnect";
-import { PlayerStats } from "../types.stats";
+import { RoomStats } from "../types.stats";
 import type { BotDifficulty } from "./GameRoom";
 import RoomHeader from "./RoomHeader";
 import Seal from "./Seal";
@@ -28,19 +28,25 @@ interface RoomLobbyProps {
     connectedPlayers: Set<string>;
     currentUserUuid?: string;
     hostUuid?: string;
-    playerStats?: Record<string, PlayerStats>;
+    roomStats: RoomStats | null;
     isAddingBot: boolean;
     canStartGame: boolean;
     connectionState: ConnectionState;
     notice: string | null;
-    unreadCount: number;
-    onOpenChat: () => void;
     onAddBot: (difficulty: BotDifficulty) => void;
     onRemoveBot: (botUuid: string) => void;
     onToggleReady: () => void;
     onStartGame: () => void;
     onLeave: () => void;
 }
+
+/** A running total for this room. */
+const Score = ({ label, value = 0 }: { label: string; value?: number }) => (
+    <div className="flex flex-col-reverse">
+        <dt className="whitespace-nowrap text-sm leading-4 text-muted-foreground">{label}</dt>
+        <dd className="figures text-[26px] font-medium leading-7">{value}</dd>
+    </div>
+);
 
 const RoomLobby = ({
     roomId,
@@ -53,13 +59,11 @@ const RoomLobby = ({
     connectedPlayers,
     currentUserUuid,
     hostUuid,
-    playerStats,
+    roomStats,
     isAddingBot,
     canStartGame,
     connectionState,
     notice,
-    unreadCount,
-    onOpenChat,
     onAddBot,
     onRemoveBot,
     onToggleReady,
@@ -71,6 +75,7 @@ const RoomLobby = ({
 
     const isHost = Boolean(currentUserUuid) && currentUserUuid === hostUuid;
     const isReady = Boolean(currentUserUuid && readyPlayers.has(currentUserUuid));
+    const gamesPlayed = roomStats?.games_played ?? 0;
     const openSeats = Math.max(0, SEATS - players.length);
     const unready = players.filter((player) => !botUuids.has(player) && !readyPlayers.has(player));
 
@@ -95,14 +100,13 @@ const RoomLobby = ({
     };
 
     const getPlayerDetails = (player: string) => {
-        const stats = playerStats?.[player];
+        const streak = roomStats?.player_stats[player]?.current_win_streak ?? 0;
         return [
             player === currentUserUuid && "You",
             player === hostUuid && "Host",
             botUuids.has(player) &&
                 `${BOT_LEVELS.find(({ value }) => value === botDifficultyByUuid[player])?.label ?? "Easy"} bot`,
-            stats && stats.wins > 0 && `${stats.wins} ${stats.wins === 1 ? "win" : "wins"}`,
-            stats && stats.current_win_streak >= MIN_STREAK_SHOWN && `${stats.current_win_streak} in a row`,
+            streak >= MIN_STREAK_SHOWN && `${streak} in a row`,
         ]
             .filter(Boolean)
             .join(", ");
@@ -118,7 +122,11 @@ const RoomLobby = ({
                 avatar={avatars[player]}
                 isBot={isBot}
                 size={120}
-                className={cn("h-[84px] w-[84px] md:h-[120px] md:w-[120px]", isAway && "opacity-30")}
+                className={cn(
+                    "md:h-[120px] md:w-[120px]",
+                    gamesPlayed > 0 ? "h-16 w-16" : "h-[84px] w-[84px]",
+                    isAway && "opacity-30"
+                )}
             />
         );
 
@@ -144,7 +152,13 @@ const RoomLobby = ({
                     seal
                 )}
                 <p className="mt-2.5 max-w-full truncate text-[17px] font-medium">{mapping[player]}</p>
-                <p className="max-w-full text-[15px] leading-5 text-muted-foreground">{getPlayerDetails(player)}</p>
+                <p className="max-w-full text-[15px] leading-5 text-muted-foreground">{getPlayerDetails(player) || "\u00a0"}</p>
+                {gamesPlayed > 0 && (
+                    <dl className="my-2 flex justify-center gap-4 md:gap-8">
+                        <Score label="Wins" value={roomStats?.player_stats[player]?.wins} />
+                        <Score label="Cards left" value={roomStats?.player_stats[player]?.cards_remaining} />
+                    </dl>
+                )}
                 {isBot ? (
                     isHost && (
                         <button
@@ -172,16 +186,21 @@ const RoomLobby = ({
             <RoomHeader
                 backLabel="Leave room"
                 onBack={onLeave}
-                unreadCount={unreadCount}
-                onOpenChat={onOpenChat}
                 connectionState={connectionState}
                 notice={notice}
             />
             <main className="mx-auto flex w-full max-w-[1196px] flex-1 flex-col px-4 pt-3 md:px-6">
                 <div className="mb-4 flex items-center justify-between gap-3 md:mb-8">
-                    <h1 className="min-w-0 break-words text-[27px] leading-tight tracking-[-0.03em] md:text-[52px]">
-                        {roomId}
-                    </h1>
+                    <div className="min-w-0">
+                        <h1 className="break-words text-[27px] leading-tight tracking-[-0.03em] md:text-[52px]">
+                            {roomId}
+                        </h1>
+                        {gamesPlayed > 0 && (
+                            <p className="text-[15px] leading-5 text-muted-foreground">
+                                {gamesPlayed} {gamesPlayed === 1 ? "game" : "games"} played
+                            </p>
+                        )}
+                    </div>
                     <button
                         type="button"
                         onClick={handleCopyLink}

@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useSessionContext } from "../contexts/SessionContext";
 import { getStoredSession } from "../services/session";
 import { RoomResponse, addBotToRoom, removeBotFromRoom, getRoomStats } from "../services/api";
-import ChatDialog, { DisplayMessage } from "./ChatDialog";
 import GameScreen from "./GameScreen";
 import RoomLobby from "./RoomLobby";
 import { GameStart, parseGameStart } from "../hooks/useGame";
@@ -13,11 +12,6 @@ import { ReconnectingWebSocket, ConnectionState } from "../services/websocket-re
 import { extractSessionIdFromJWT } from "../utils/jwt";
 import { Dialog, DialogContent, CENTERED_DIALOG } from "./ui/dialog";
 import { cn } from "../lib/utils";
-
-interface UserChatMessage {
-    senderUuid: string;
-    content: string;
-}
 
 interface GameRoomProps {
     roomId: string;
@@ -33,8 +27,6 @@ export interface RoomLocationState {
     fillWithBots?: BotDifficulty;
 }
 
-// Maximum number of chat messages to keep in history
-const MAX_CHAT_MESSAGES = 100;
 const NOTICE_MS = 5000;
 
 const normalizeBotDifficulty = (difficulty?: string): BotDifficulty => {
@@ -53,7 +45,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     const socketRef = useRef<ReconnectingWebSocket | null>(null);
     const lastConnectionStateRef = useRef<ConnectionState | null>(null);
     const [connectionState, setConnectionState] = useState<ConnectionState>(ConnectionState.DISCONNECTED);
-    const [chatMessages, setChatMessages] = useState<UserChatMessage[]>([]);
     const [uuidToName, setUuidToName] = useState<Record<string, string>>({});
     const [playerUuidsOrdered, setPlayerUuidsOrdered] = useState<string[]>([]);
     const [hostName, setHostName] = useState<string>(roomDetails?.host_name || "");
@@ -67,8 +58,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     const [addingBot, setAddingBot] = useState(false);
     const [roomStats, setRoomStats] = useState<RoomStats | null>(null);
     const [connectedPlayers, setConnectedPlayers] = useState<Set<string>>(new Set());
-    const [isChatOpen, setIsChatOpen] = useState(false);
-    const [unreadCount, setUnreadCount] = useState(0);
     const [notice, setNotice] = useState<string | null>(null);
     // Set by "Play bots": deal as soon as the bots are seated.
     const [isAutoDealing, setIsAutoDealing] = useState(false);
@@ -84,24 +73,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             }
         }
     }, []);
-
-    // Helper function to add chat message with history limit
-    const addChatMessage = useCallback((message: UserChatMessage) => {
-        setChatMessages(prev => {
-            const newMessages = [...prev, message];
-            if (!isChatOpen) {
-                setUnreadCount((c) => Math.min(99, c + 1));
-            }
-            // Keep only the last MAX_CHAT_MESSAGES messages
-            return newMessages.slice(-MAX_CHAT_MESSAGES);
-        });
-    }, [isChatOpen]);
-
-    // Room events go to the chat. The ones a player has to act on also show in the header.
-    const notify = useCallback((content: string) => {
-        addChatMessage({ senderUuid: "SYSTEM", content });
-        setNotice(content);
-    }, [addChatMessage]);
 
     useEffect(() => {
         if (!notice) return;
@@ -134,20 +105,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     // Update handlers when dependencies change
     useEffect(() => {
         messageHandlers.current = {
-            CHAT: (message) => {
-                const payload = message.payload as { sender_uuid?: string; content?: string };
-                const senderUuid = payload?.sender_uuid;
-                const content = payload?.content;
-                if (!senderUuid || typeof content !== "string") {
-                    return;
-                }
-
-                addChatMessage({
-                    senderUuid,
-                    content
-                });
-            },
-
             PLAYERS_LIST: (message) => {
                 const payload = message.payload as {
                     players?: string[];
@@ -287,16 +244,9 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     setHostName(newHostName);
                 }
 
-                // Add system message to chat
-                const displayName = uuidToName[newHostUuid] || newHostName || newHostUuid;
-                const systemMessage = newHostUuid === selfUuid
-                    ? "You are now the host of this room."
-                    : `${displayName} is now the host of this room.`;
-
-                addChatMessage({
-                    senderUuid: "SYSTEM",
-                    content: systemMessage
-                });
+                if (newHostUuid === selfUuid) {
+                    setNotice("You are now the host.");
+                }
             },
             READY: (message) => {
                 const payload = message.payload as {
@@ -337,28 +287,12 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             // GameScreen follows these itself
             MOVE_PLAYED: () => undefined,
             TURN_CHANGE: () => undefined,
+            // Afterwards the server has no game for the room, so a refresh shows the lobby
+            GAME_WON: () => undefined,
 
-            GAME_WON: (message) => {
-                const payload = message.payload as { winner?: string };
-                const winnerUuid = payload?.winner;
+            // The server still relays chat from older clients
+            CHAT: () => undefined,
 
-                if (winnerUuid) {
-                    const winnerName = uuidToName[winnerUuid] || winnerUuid;
-                    console.log(`Game won by: ${winnerName}`);
-
-                    // Add win message to chat
-                    addChatMessage({
-                        senderUuid: "SYSTEM",
-                        content: `${winnerName} won the game`
-                    });
-
-                    // Note: We don't automatically return to lobby here because:
-                    // 1. GameScreen shows the result with a "Back to room" button
-                    // 2. User clicks button → calls handleReturnToLobby → returns to lobby
-                    // 3. Backend removes game from repository after sending GAME_WON
-                    // 4. On refresh, backend has no game → won't send GAME_STARTED → shows lobby
-                }
-            },
             ERROR: (message) => {
                 const payload = message.payload as { message?: string; error_type?: string };
                 console.error("Error from server:", payload?.message);
@@ -375,7 +309,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 }
 
                 if (payload?.message) {
-                    notify(payload.message);
+                    setNotice(payload.message);
                 }
             },
 
@@ -401,12 +335,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     ...prev,
                     [botUuid]: resolvedDifficulty,
                 }));
-
-                // Add system message to chat
-                addChatMessage({
-                    senderUuid: "SYSTEM",
-                    content: `${botName} joined the room`
-                });
             },
 
             BOT_REMOVED: (message) => {
@@ -433,13 +361,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     delete next[botUuid];
                     return next;
                 });
-
-                // Add system message to chat
-                const botName = uuidToName[botUuid] || "Bot";
-                addChatMessage({
-                    senderUuid: "SYSTEM",
-                    content: `${botName} left the room`
-                });
             },
 
             STATS_UPDATED: (message) => {
@@ -455,7 +376,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 setRoomStats(stats);
             },
         };
-    }, [uuidToName, selfUuid, username, roomId, addChatMessage, notify, hostName]);
+    }, [uuidToName, selfUuid, username, roomId, hostName]);
 
     const messageHandlers = useRef<Record<string, MessageHandler>>({});
 
@@ -539,61 +460,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
         }
     }, [roomDetails]);
 
-    const getDisplayName = useCallback((identifier: string) => {
-        if (identifier === "SYSTEM") {
-            return "SYSTEM";
-        }
-
-        if (uuidToName[identifier]) {
-            return uuidToName[identifier];
-        }
-
-        if (identifier === selfUuid && username) {
-            return username;
-        }
-
-        if (identifier === username) {
-            return username;
-        }
-
-        return identifier;
-    }, [uuidToName, selfUuid, username]);
-
-    const displayMessages = useMemo<DisplayMessage[]>(() => (
-        chatMessages.map(msg => {
-            const senderName = getDisplayName(msg.senderUuid);
-            const isCurrentUser = msg.senderUuid === selfUuid || msg.senderUuid === username || senderName === username;
-
-            return {
-                sender: msg.senderUuid === "SYSTEM" ? null : senderName,
-                content: msg.content,
-                isCurrentUser
-            };
-        })
-    ), [chatMessages, getDisplayName, selfUuid, username]);
-
-    const sendChatMessage = (message: string) => {
-        if (!socketRef.current?.isConnected()) {
-            console.warn("Cannot send chat: not connected");
-            return;
-        }
-
-        socketRef.current.send(JSON.stringify({
-            type: "CHAT",
-            payload: {
-                sender_uuid: selfUuid || username,
-                content: message
-            }
-        }));
-    };
-
-    // Reset unread when chat opens
-    useEffect(() => {
-        if (isChatOpen) {
-            setUnreadCount(0);
-        }
-    }, [isChatOpen]);
-
     const handleToggleReady = () => {
         if (!currentUserUuid) {
             console.warn("Cannot toggle ready: user UUID not available");
@@ -644,7 +510,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
         setAddingBot(false);
 
         if (!bot) {
-            notify("Could not add the bot. Please try again.");
+            setNotice("Could not add the bot. Please try again.");
             return false;
         }
         setBotDifficultyByUuid((prev) => ({
@@ -652,19 +518,19 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             [bot.uuid]: normalizeBotDifficulty(bot.difficulty),
         }));
         return true;
-    }, [roomId, notify]);
+    }, [roomId]);
 
     const handleRemoveBot = useCallback(async (botUuid: string) => {
         try {
             const success = await removeBotFromRoom(roomId, botUuid);
             if (!success) {
                 console.error("Failed to remove bot");
-                notify("Could not remove the bot. Please try again.");
+                setNotice("Could not remove the bot. Please try again.");
             }
         } catch (error) {
             console.error("Error removing bot:", error);
         }
-    }, [roomId, notify]);
+    }, [roomId]);
 
     // Check if current user is the host using UUID mapping
     // Find the UUID that maps to the current username and see if that UUID maps to the host
@@ -771,8 +637,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     // Our own choice shows at once, and still shows if the server does not store avatars yet
     const seatAvatars = currentUserUuid && avatar ? { ...avatars, [currentUserUuid]: avatar } : avatars;
 
-    const openChat = () => setIsChatOpen(true);
-    const headerProps = { connectionState, notice, unreadCount, onOpenChat: openChat };
+    const headerProps = { connectionState, notice };
 
     return (
         <>
@@ -804,7 +669,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     connectedPlayers={connectedPlayers}
                     currentUserUuid={currentUserUuid}
                     hostUuid={derivedHostUuid}
-                    playerStats={roomStats?.player_stats}
+                    roomStats={roomStats}
                     isAddingBot={addingBot}
                     canStartGame={canStartGame}
                     onAddBot={handleAddBot}
@@ -814,13 +679,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     onLeave={handleLeaveRoom}
                 />
             )}
-
-            <ChatDialog
-                open={isChatOpen}
-                onOpenChange={setIsChatOpen}
-                messages={displayMessages}
-                onSend={sendChatMessage}
-            />
 
             {/* No onOpenChange: this tab has lost its seat, so one of the buttons has to be used */}
             <Dialog open={connectedElsewhere}>
