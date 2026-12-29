@@ -92,11 +92,9 @@ const Opponent = ({ uuid, name, avatar, isBot, count, hasTurn, hasPassed, hasWon
             />
         </div>
         <div className="mt-0.5 max-w-full truncate px-1 text-sm leading-[18px] text-muted-foreground">{name}</div>
-        <div className="flex h-[26px] items-center gap-[7px]">
-            {hasPassed || hasWon ? (
-                <span className={cn("text-sm", hasWon ? "text-low" : "text-muted-foreground")}>
-                    {hasWon ? "Won" : "Passed"}
-                </span>
+        <div className="flex h-[26px] items-center gap-[7px] max-[359px]:gap-1">
+            {hasWon ? (
+                <span className="text-sm text-low">Won</span>
             ) : (
                 <>
                     <span className="h-[17px] w-3 rounded-[3px] border-2 border-[#fdf8ec] bg-[#c5321f] shadow-[0_0_0_.5px_rgba(0,0,0,.35)]" />
@@ -108,6 +106,7 @@ const Opponent = ({ uuid, name, avatar, isBot, count, hasTurn, hasPassed, hasWon
                     >
                         {count}
                     </span>
+                    {hasPassed && <span className="text-sm text-muted-foreground max-[359px]:text-xs">Passed</span>}
                 </>
             )}
         </div>
