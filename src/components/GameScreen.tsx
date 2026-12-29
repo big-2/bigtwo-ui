@@ -12,6 +12,7 @@ import { FeedbackBotDifficulty } from "../types.feedback";
 import { beats, cardName, readHand, sortByRank, sortBySuit, suggestHands, withArticle } from "../utils/bigTwoHands";
 import { getTableSizes, TableSizes } from "../utils/tableSizes";
 import CardFace, { cardColour, rankLabel, SuitIcon } from "./CardFace";
+import { LatestGameReview } from "./GameReview";
 import Hand from "./Hand";
 import PostGameFeedback from "./PostGameFeedback";
 import RoomHeader from "./RoomHeader";
@@ -142,6 +143,7 @@ const GameScreen = ({
     const [sortsBySuit, setSortsBySuit] = useState(false);
     const [focused, setFocused] = useState<string | null>(null);
     const [isLeaving, setIsLeaving] = useState(false);
+    const [isReviewing, setIsReviewing] = useState(false);
 
     const sizes = getTableSizes(viewport.width, viewport.height, settings.layout);
     const isOver = winner !== null;
@@ -359,13 +361,22 @@ const GameScreen = ({
             style={{ height: sizes.button, maxWidth: sizes.isWide ? (viewport.height < 540 ? 300 : 440) : undefined }}
         >
             {isOver ? (
-                <button
-                    type="button"
-                    onClick={onReturnToLobby}
-                    className={cn(actionButton, "flex-1 border-primary bg-primary text-primary-foreground")}
-                >
-                    Back to room
-                </button>
+                <>
+                    <button
+                        type="button"
+                        onClick={() => setIsReviewing(true)}
+                        className={cn(actionButton, "flex-1 border-secondary bg-secondary")}
+                    >
+                        Review my moves
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onReturnToLobby}
+                        className={cn(actionButton, "flex-1 border-primary bg-primary text-primary-foreground")}
+                    >
+                        Back to room
+                    </button>
+                </>
             ) : (
                 <>
                     <button
@@ -524,6 +535,17 @@ const GameScreen = ({
                     onFlick={play}
                 />
             </section>
+
+            <Dialog open={isReviewing} onOpenChange={setIsReviewing}>
+                <DialogContent
+                    title="Your costliest moves"
+                    className={cn(CENTERED_DIALOG, "max-h-[calc(100dvh-32px)] max-w-lg")}
+                >
+                    <div className="-mx-1 overflow-y-auto px-1">
+                        <LatestGameReview roomId={roomId} winner={winner} />
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={isLeaving} onOpenChange={setIsLeaving}>
                 <DialogContent title="Leave the game?" className={cn(CENTERED_DIALOG, "gap-4")}>

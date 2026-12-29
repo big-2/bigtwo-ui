@@ -5,6 +5,7 @@ import { clearSession } from "./session";
 import { RoomStats } from "../types.stats";
 import {
     CompletedGameDetailResponse,
+    GameReviewResponse,
     ProfileStatsGameFilter,
     PlayerProfileStatsResponse,
     PlayerRecentGamesResponse,
@@ -256,6 +257,20 @@ export const getCompletedGame = async (
             return null;
         }
         console.error('Failed to fetch completed game detail:', error);
+        throw error;
+    }
+};
+
+/** Null when the game can never be reviewed, such as games from before hands were saved. */
+export const getGameReview = async (gameId: string): Promise<GameReviewResponse | null> => {
+    try {
+        const response = await axios.get<GameReviewResponse>(`${API_URL}/games/${gameId}/review`);
+        return response.data;
+    } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 409) {
+            return null;
+        }
+        console.error('Failed to fetch game review:', error);
         throw error;
     }
 };
