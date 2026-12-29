@@ -44,6 +44,14 @@ const MOVE_TIMEOUT_MS = 4000;
 const pause = (ms: number) =>
     ms > 0 && !document.hidden ? new Promise<void>((resolve) => window.setTimeout(resolve, ms)) : undefined;
 
+/** Who made the play to beat: the nearest player before the current turn who did not pass. */
+const findLastPlayer = (players: string[], currentTurn: string, lastPlays: Record<string, string[]>) => {
+    const turn = players.indexOf(currentTurn);
+    // Ends on the current player, who leads again when everyone else has passed.
+    const backwards = [...players.slice(0, turn).reverse(), ...players.slice(turn).reverse()];
+    return backwards.find((player) => lastPlays[player]?.length > 0) ?? "";
+};
+
 /** Reads a GAME_STARTED payload. The server also sends one, mid-game, after a reconnect. */
 export const parseGameStart = (payload: WebSocketMessage["payload"]): GameStart | null => {
     const data = payload as {
@@ -58,14 +66,17 @@ export const parseGameStart = (payload: WebSocketMessage["payload"]): GameStart 
     if (!Array.isArray(data?.cards) || !Array.isArray(data.player_list) || !data.current_turn) {
         return null;
     }
+    const lastPlaysByPlayer = data.last_plays_by_player ?? {};
+    const lastPlayedBy =
+        data.last_played_by ?? findLastPlayer(data.player_list, data.current_turn, lastPlaysByPlayer);
     return {
         cards: data.cards,
         currentTurn: data.current_turn,
         playerList: data.player_list,
         cardCounts: data.card_counts ?? {},
-        lastPlayedCards: data.last_played_cards ?? [],
-        lastPlayedBy: data.last_played_by ?? "",
-        lastPlaysByPlayer: data.last_plays_by_player ?? {},
+        lastPlayedCards: data.last_played_cards ?? lastPlaysByPlayer[lastPlayedBy] ?? [],
+        lastPlayedBy,
+        lastPlaysByPlayer,
     };
 };
 
@@ -170,6 +181,11 @@ export const useGame = ({ socket, uuid, initialGame, speedRate, motion }: UseGam
                 }
 
                 const played = sortByRank(cards);
+                // After a reconnect the server repeats the last play. GAME_STARTED already included it,
+                // and older servers send no TURN_CHANGE after it, so the turn must stay as it is.
+                if (remaining_cards !== undefined && remaining_cards === gameRef.current.counts[player]) {
+                    return;
+                }
                 motion.beforePlay(player, played);
                 update(({ hand, selected, counts, table, passed }) => {
                     const left = hand.filter((card) => player !== uuid || !cards.includes(card));
