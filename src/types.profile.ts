@@ -104,3 +104,30 @@ export interface CompletedGameDetailResponse {
     players: CompletedGameDetailPlayer[];
     moves: CompletedGameDetailMove[];
 }
+
+export interface ReviewedMove {
+    /** Empty for a pass. */
+    cards: string[];
+    win_chance: number;
+    cards_left: number;
+}
+
+export interface ReviewMistake {
+    sequence: number;
+    hand_cards: string[];
+    /** Empty when the player was leading. */
+    table_cards: string[];
+    opponent_card_counts: number[];
+    played: ReviewedMove;
+    better: ReviewedMove;
+    reasons: string[];
+}
+
+export interface GameReviewResponse {
+    choices: number;
+    matched: number;
+    close: number;
+    mistake_count: number;
+    playouts: number;
+    mistakes: ReviewMistake[];
+}
