@@ -10,6 +10,7 @@ import {
     ChohDaiDiPage,
     DaiDiPage,
     FaqPage,
+    GameReviewPage,
     HowToPlayPage,
     PusoyDosPage,
     RulesPage,
@@ -58,6 +59,7 @@ const App: React.FC = () => {
                     <Route path="/rules" element={<RulesPage />} />
                     <Route path="/strategy" element={<StrategyPage />} />
                     <Route path="/faq" element={<FaqPage />} />
+                    <Route path="/game-review" element={<GameReviewPage />} />
                     <Route path="/pusoy-dos" element={<PusoyDosPage />} />
                     <Route path="/dai-di" element={<DaiDiPage />} />
                     <Route path="/choh-dai-di" element={<ChohDaiDiPage />} />

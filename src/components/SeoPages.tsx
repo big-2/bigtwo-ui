@@ -11,6 +11,7 @@ const RelatedLinks: React.FC = () => (
             <li><Link className="text-primary underline" to="/how-to-play">How to Play Big Two</Link></li>
             <li><Link className="text-primary underline" to="/rules">Official-Style Rules</Link></li>
             <li><Link className="text-primary underline" to="/strategy">Strategy Tips</Link></li>
+            <li><Link className="text-primary underline" to="/game-review">Review Your Moves</Link></li>
             <li><Link className="text-primary underline" to="/faq">Big Two FAQ</Link></li>
             <li><Link className="text-primary underline" to="/pusoy-dos">Pusoy Dos Online</Link></li>
             <li><Link className="text-primary underline" to="/dai-di">Dai Di Online</Link></li>
@@ -49,6 +50,7 @@ const AliasPage: React.FC<{
                     <li>Clean modern browser app built for quick Big 2 games with friends.</li>
                     <li>Create a room fast, invite friends, and start a real-time 4-player game without installing anything.</li>
                     <li>Practice against bots when you do not have a full table ready.</li>
+                    <li>Review your moves after each game and see what the Expert bot would have played.</li>
                     <li>Track personal stats and recent match history after your completed games.</li>
                     <li>Works on desktop and mobile, so casual games are easier to spin up and share.</li>
                 </ul>
@@ -221,6 +223,12 @@ export const StrategyPage: React.FC = () => (
                     in one sequence.
                 </p>
             </section>
+            <section>
+                <h2 className="text-2xl font-semibold">Learn From Your Own Games</h2>
+                <p className="mt-2">
+                    After a game on big2.app, you can <Link className="text-primary underline" to="/game-review">review your moves</Link> and compare each decision with the Expert bot&apos;s.
+                </p>
+            </section>
             <RelatedLinks />
         </article>
     </section>
@@ -263,6 +271,53 @@ export const FaqPage: React.FC = () => (
             <section>
                 <h2 className="text-2xl font-semibold">Do I need to create an account?</h2>
                 <p className="mt-2">No. You can create or join a room without registration.</p>
+            </section>
+            <section>
+                <h2 className="text-2xl font-semibold">Can I review my moves after a game?</h2>
+                <p className="mt-2">
+                    Yes, after any finished game, with friends or bots. <Link className="text-primary underline" to="/game-review">See how game review works</Link>.
+                </p>
+            </section>
+            <RelatedLinks />
+        </article>
+    </section>
+);
+
+export const GameReviewPage: React.FC = () => (
+    <section className={PAGE_CONTAINER}>
+        <SeoHead
+            title="Big Two Game Review: Analyse Your Moves | big2.app"
+            description="Review your Big Two moves after every game. Compare each turn with the Expert bot, see estimated win chances, and learn from mistakes. Free."
+            canonicalPath="/game-review"
+        />
+        <article className="space-y-6">
+            <header className="space-y-2">
+                <h1 className="text-3xl font-bold">Big Two Game Review</h1>
+                <p className="text-muted-foreground">Go back through a finished game and find the turns where you could have done better.</p>
+            </header>
+            <section>
+                <h2 className="text-2xl font-semibold">What You See</h2>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                    <li>Every turn where you had a choice, with your move beside the Expert bot&apos;s.</li>
+                    <li>Estimated win chances for both moves, from playing them out many times.</li>
+                    <li>A short reason when your move did clearly worse.</li>
+                    <li>How the game could have gone if you had played the other move.</li>
+                </ul>
+            </section>
+            <section>
+                <h2 className="text-2xl font-semibold">How To Open A Review</h2>
+                <ol className="mt-2 list-decimal space-y-1 pl-5">
+                    <li>Finish a game with friends or bots.</li>
+                    <li>Choose “Review my moves” on the final table, or “Review last game” back in the room.</li>
+                    <li>For older games, open your <Link className="text-primary underline" to="/me/stats">stats page</Link> and pick a match.</li>
+                </ol>
+            </section>
+            <section>
+                <h2 className="text-2xl font-semibold">Playing With Friends</h2>
+                <p className="mt-2">
+                    Each player reviews their own turns. Win chances use only what you could see at the time, so a good decision is not marked
+                    down because of cards you had no way of knowing. The Expert is a strong bot, not a perfect one.
+                </p>
             </section>
             <RelatedLinks />
         </article>

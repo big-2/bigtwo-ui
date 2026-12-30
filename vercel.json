@@ -32,6 +32,11 @@
       "permanent": true
     },
     {
+      "source": "/game-review/",
+      "destination": "/game-review",
+      "permanent": true
+    },
+    {
       "source": "/faq/",
       "destination": "/faq",
       "permanent": true
@@ -53,6 +58,10 @@
     {
       "source": "/faq",
       "destination": "/faq/index.html"
+    },
+    {
+      "source": "/game-review",
+      "destination": "/game-review/index.html"
     },
     {
       "source": "/room/:path*",
