@@ -16,7 +16,7 @@ import {
     PlayerRecentGamesResponse,
 } from "../types.profile";
 import { useSessionContext } from "../contexts/SessionContext";
-import GameReview from "./GameReview";
+import { GameReviewButton } from "./GameReview";
 import SeoHead from "./SeoHead";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Badge } from "./ui/badge";
@@ -503,7 +503,7 @@ const MyStatsPage: React.FC = () => {
                                             />
                                         </div>
 
-                                        <GameReview
+                                        <GameReviewButton
                                             key={selectedGame.game_id}
                                             gameId={selectedGame.game_id}
                                         />

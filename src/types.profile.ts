@@ -105,29 +105,30 @@ export interface CompletedGameDetailResponse {
     moves: CompletedGameDetailMove[];
 }
 
-export interface ReviewedMove {
-    /** Empty for a pass. */
-    cards: string[];
-    win_chance: number;
-    cards_left: number;
-}
-
-export interface ReviewMistake {
+/** What the Expert would have done on one of the player's turns. */
+export interface ReviewedTurn {
+    /** The player's move is `moves[sequence - 1]`. */
     sequence: number;
-    hand_cards: string[];
-    /** Empty when the player was leading. */
-    table_cards: string[];
-    opponent_card_counts: number[];
-    played: ReviewedMove;
-    better: ReviewedMove;
-    reasons: string[];
+    same_as_expert: boolean;
+    /** The Expert's move or, when the player made that same move, the next best one. Empty for a pass. */
+    other: string[];
+    /** The rest of the game from `other`, with the real cards and the Expert in every seat. */
+    line: string[][];
 }
 
+/** Seats count from the player whose review it is (0), in turn order. */
 export interface GameReviewResponse {
-    choices: number;
-    matched: number;
-    close: number;
-    mistake_count: number;
-    playouts: number;
-    mistakes: ReviewMistake[];
+    players: { player_uuid: string; display_name: string | null; is_bot: boolean }[];
+    starting_hand: string[];
+    /** Every move of the game. No cards means a pass. */
+    moves: { seat: number; cards: string[] }[];
+    /** Only turns with more than one legal move. */
+    turns: ReviewedTurn[];
+}
+
+export interface TurnReviewResponse {
+    verdict: "same" | "close" | "mistake";
+    made_win_chance: number;
+    other_win_chance: number;
+    reason: string;
 }

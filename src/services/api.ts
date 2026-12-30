@@ -6,6 +6,7 @@ import { RoomStats } from "../types.stats";
 import {
     CompletedGameDetailResponse,
     GameReviewResponse,
+    TurnReviewResponse,
     ProfileStatsGameFilter,
     PlayerProfileStatsResponse,
     PlayerRecentGamesResponse,
@@ -273,4 +274,10 @@ export const getGameReview = async (gameId: string): Promise<GameReviewResponse 
         console.error('Failed to fetch game review:', error);
         throw error;
     }
+};
+
+/** Win chances for one turn. Slow: the moves are played out hundreds of times. */
+export const getTurnReview = async (gameId: string, sequence: number): Promise<TurnReviewResponse> => {
+    const response = await axios.get<TurnReviewResponse>(`${API_URL}/games/${gameId}/review/${sequence}`);
+    return response.data;
 };

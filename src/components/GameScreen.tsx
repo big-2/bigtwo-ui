@@ -12,7 +12,7 @@ import { FeedbackBotDifficulty } from "../types.feedback";
 import { beats, cardName, readHand, sortByRank, sortBySuit, suggestHands, withArticle } from "../utils/bigTwoHands";
 import { getTableSizes, TableSizes } from "../utils/tableSizes";
 import CardFace, { cardColour, rankLabel, SuitIcon } from "./CardFace";
-import { LatestGameReview } from "./GameReview";
+import { LatestGameReviewDialog } from "./GameReview";
 import Hand from "./Hand";
 import PostGameFeedback from "./PostGameFeedback";
 import RoomHeader from "./RoomHeader";
@@ -536,16 +536,12 @@ const GameScreen = ({
                 />
             </section>
 
-            <Dialog open={isReviewing} onOpenChange={setIsReviewing}>
-                <DialogContent
-                    title="Your costliest moves"
-                    className={cn(CENTERED_DIALOG, "max-h-[calc(100dvh-32px)] max-w-lg")}
-                >
-                    <div className="-mx-1 overflow-y-auto px-1">
-                        <LatestGameReview roomId={roomId} winner={winner} />
-                    </div>
-                </DialogContent>
-            </Dialog>
+            <LatestGameReviewDialog
+                roomId={roomId}
+                winner={winner}
+                open={isReviewing}
+                onOpenChange={setIsReviewing}
+            />
 
             <Dialog open={isLeaving} onOpenChange={setIsLeaving}>
                 <DialogContent title="Leave the game?" className={cn(CENTERED_DIALOG, "gap-4")}>
