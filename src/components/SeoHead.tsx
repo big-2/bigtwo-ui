@@ -31,7 +31,7 @@ const SeoHead = ({ title, description, canonicalPath, robots = "index, follow" }
     useEffect(() => {
         const origin = "https://big2.app";
         const canonicalUrl = `${origin}${canonicalPath}`;
-        const socialImageUrl = `${origin}/bigtwo.png`;
+        const socialImageUrl = `${origin}/og-image.jpg`;
 
         document.title = title;
         upsertMeta('meta[name="description"]', "name", "description", description);

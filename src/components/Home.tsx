@@ -146,8 +146,8 @@ const Home: React.FC = () => {
     return (
         <>
             <SeoHead
-                title="Big Two Online | Play With Friends, Bots, Stats And Match History | big2.app"
-                description="Play Big Two online in a clean browser app. Create private games with friends, practice against bots, and track stats and recent match history."
+                title="Play Big Two Online Free With Friends Or Bots | big2.app"
+                description="Play Big Two (Big 2) free in your browser with friends or bots. No sign-up. Review your moves after every game and track your stats."
                 canonicalPath="/"
             />
             <div className="mx-auto flex w-full max-w-[1196px] flex-col gap-6 px-4 py-4 sm:gap-9 sm:px-6 sm:py-6">
@@ -207,6 +207,19 @@ const Home: React.FC = () => {
                     )}
                 </section>
 
+                <section aria-labelledby="game-review" className="border-t pt-5">
+                    <h2 id="game-review" className="text-xl font-medium">
+                        Review your moves after every game
+                    </h2>
+                    <p className="mt-1 max-w-2xl text-muted-foreground">
+                        With friends or bots, see what the Expert bot would have played on your turns, and how your
+                        choice compares.{" "}
+                        <Link to="/game-review" className="underline underline-offset-[3px]">
+                            How game review works
+                        </Link>
+                    </p>
+                </section>
+
                 <section>
                     <div className="flex items-center justify-between">
                         <h2 className="text-[15px] text-muted-foreground">Open rooms</h2>
@@ -232,10 +245,10 @@ const Home: React.FC = () => {
                 <section aria-label="About the game" className="grid gap-x-14 gap-y-9 border-t pt-8 md:grid-cols-2">
                     <div className="md:col-span-2">
                         <h1 className="max-w-3xl text-2xl font-medium leading-tight tracking-[-0.02em] sm:text-[34px]">
-                            Big Two Online With Friends, Bots, Stats And Match History
+                            Big Two Online With Friends Or Bots, With Game Review
                         </h1>
                         <p className="mt-2 max-w-2xl text-muted-foreground">
-                            Play Big 2 in a clean browser app. Start private games with friends, practice against bots, and track your recent results.
+                            Play Big 2 in a clean browser app. Start private games with friends or practice against bots, then review your moves and track your results.
                         </p>
                     </div>
 
@@ -249,6 +262,7 @@ const Home: React.FC = () => {
                                 <li><Link to="/how-to-play">How to Play Big Two</Link></li>
                                 <li><Link to="/rules">Big Two Rules and Rankings</Link></li>
                                 <li><Link to="/strategy">Big Two Strategy Tips</Link></li>
+                                <li><Link to="/game-review">Big Two Game Review</Link></li>
                                 <li><Link to="/faq">Big Two FAQ</Link></li>
                             </ul>
                         </section>
@@ -277,7 +291,7 @@ const Home: React.FC = () => {
                             Over time, it gets better at timing, hand control, and endgame decisions.
                         </p>
                         <p>
-                            If you are learning Big 2 strategy, this is a practical way to improve fast. Join a room, invite friends, or test your skill against the AI and then review your stats and recent completed matches.
+                            If you are learning Big 2 strategy, this is a practical way to improve fast. Join a room, invite friends, or test your skill against the AI, then review your moves one turn at a time.
                         </p>
                     </section>
                 </section>

@@ -409,16 +409,39 @@ const ReviewDialog = ({ open, onOpenChange, findGameId }: ReviewDialogProps & { 
     </Dialog>
 );
 
-export const GameReviewButton = ({ gameId }: { gameId: string }) => {
+export const GameReviewButton = ({ gameId, label = "Review my moves" }: { gameId: string; label?: string }) => {
     const [isOpen, setIsOpen] = useState(false);
     return (
         <>
             <Button variant="outline" onClick={() => setIsOpen(true)}>
-                Review my moves
+                {label}
             </Button>
             <ReviewDialog open={isOpen} onOpenChange={setIsOpen} findGameId={async () => gameId} />
         </>
     );
+};
+
+/** Keeps the last game's review within reach from the lobby, after players leave the final table. */
+export const LastGameReviewButton = ({ roomId }: { roomId: string }) => {
+    const [gameId, setGameId] = useState<string | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        const findGame = async () => {
+            const [latest] = (await getMyRecentGames(1)).games;
+            const game = latest && (await getCompletedGame(latest.game_id));
+            if (!cancelled && game?.room_id === roomId) {
+                setGameId(game.game_id);
+            }
+        };
+        // Without a saved game there is nothing to offer, so a failure shows nothing.
+        findGame().catch((error) => console.error("Failed to find the last game:", error));
+        return () => {
+            cancelled = true;
+        };
+    }, [roomId]);
+
+    return gameId && <GameReviewButton gameId={gameId} label="Review last game" />;
 };
 
 /** Review of the game that just ended here. The win message has no game id, so look the game up. */

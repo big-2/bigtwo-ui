@@ -3,6 +3,7 @@ import { Link as LinkIcon } from "lucide-react";
 import { cn } from "../lib/utils";
 import { ConnectionState } from "../services/websocket-reconnect";
 import { RoomStats } from "../types.stats";
+import { LastGameReviewButton } from "./GameReview";
 import type { BotDifficulty } from "./GameRoom";
 import RoomHeader from "./RoomHeader";
 import Seal from "./Seal";
@@ -210,6 +211,13 @@ const RoomLobby = ({
                         <span aria-live="polite">{linkLabel}</span>
                     </button>
                 </div>
+
+                {gamesPlayed > 0 && (
+                    <div className="mb-3 empty:hidden md:-mt-4">
+                        {/* Keyed so that each finished game is looked up afresh */}
+                        <LastGameReviewButton key={gamesPlayed} roomId={roomId} />
+                    </div>
+                )}
 
                 <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
                     {players.map(renderPlayer)}

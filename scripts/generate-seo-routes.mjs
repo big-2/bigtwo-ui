@@ -141,6 +141,12 @@ const ROUTES = [
                 ],
             },
             {
+                title: "Learn From Your Own Games",
+                paragraphs: [
+                    "After a game on big2.app, you can review your moves and compare each decision with the Expert bot's.",
+                ],
+            },
+            {
                 title: "Shape Your Endgame Early",
                 paragraphs: [
                     "Your last few cards should fit together. Avoid leaving yourself with stranded kickers or a hand that only exits in one fragile sequence.",
@@ -192,6 +198,10 @@ const ROUTES = [
         ],
         faq: [
             {
+                question: "Can I review my moves after a game?",
+                answer: "Yes, after any finished game, with friends or bots.",
+            },
+            {
                 question: "Do I need an account to play Big Two online?",
                 answer: "No. You can create or join a room without signing up.",
             },
@@ -202,6 +212,48 @@ const ROUTES = [
             {
                 question: "How many players are in a standard Big Two game?",
                 answer: "Four players, each holding 13 cards from a standard deck.",
+            },
+        ],
+    },
+    {
+        route: "/game-review",
+        title: "Big Two Game Review: Analyse Your Moves | big2.app",
+        description: "Review your Big Two moves after every game. Compare each turn with the Expert bot, see estimated win chances, and learn from mistakes. Free.",
+        heading: "Big Two Game Review",
+        intro: "Go back through a finished game and find the turns where you could have done better.",
+        sections: [
+            {
+                title: "What You See",
+                list: [
+                    "Every turn where you had a choice, with your move beside the Expert bot's.",
+                    "Estimated win chances for both moves, from playing them out many times.",
+                    "A short reason when your move did clearly worse.",
+                    "How the game could have gone if you had played the other move.",
+                ],
+            },
+            {
+                title: "How To Open A Review",
+                list: [
+                    "Finish a game with friends or bots.",
+                    "Choose Review my moves on the final table, or Review last game back in the room.",
+                    "For older games, open your stats page and pick a match.",
+                ],
+            },
+            {
+                title: "Playing With Friends",
+                paragraphs: [
+                    "Each player reviews their own turns. Win chances use only what you could see at the time, so a good decision is not marked down because of cards you had no way of knowing. The Expert is a strong bot, not a perfect one.",
+                ],
+            },
+        ],
+        faq: [
+            {
+                question: "Can I review a game I played with friends?",
+                answer: "Yes. Every finished game can be reviewed, whether the other seats were friends or bots.",
+            },
+            {
+                question: "Is Big Two game review free?",
+                answer: "Yes. It is free and needs no account.",
             },
         ],
     },
@@ -224,6 +276,7 @@ const ROUTES = [
                     "Clean modern browser app built for quick Big 2 games with friends.",
                     "Create a room fast, invite friends, and start a real-time 4-player game without installing anything.",
                     "Practice against bots when you do not have a full table ready.",
+                    "Review your moves after each game and see what the Expert bot would have played.",
                     "Track personal stats and recent match history after your completed games.",
                     "Works on desktop and mobile for quick shared games.",
                 ],
@@ -269,6 +322,7 @@ const ROUTES = [
                     "Clean modern browser app built for quick friend games.",
                     "Real-time private rooms for friend groups.",
                     "Bot games when you want practice or a quick solo session.",
+                    "Review your moves after each game and see what the Expert bot would have played.",
                     "Track personal stats and recent match history after completed games.",
                     "No download required on desktop or mobile.",
                 ],
@@ -314,6 +368,7 @@ const ROUTES = [
                     "Clean modern browser app designed for quick room creation and sharing.",
                     "Invite friends into a private table without extra install friction.",
                     "Use bots for practice when you do not have four human players available.",
+                    "Review your moves after each game and see what the Expert bot would have played.",
                     "Track personal stats and recent match history after completed games.",
                     "Runs on both desktop and mobile browsers.",
                 ],
@@ -359,6 +414,7 @@ const ROUTES = [
                     "Clean modern browser app for quick private games and practice.",
                     "Fast room creation for friend groups.",
                     "Bot support for practice and solo play.",
+                    "Review your moves after each game and see what the Expert bot would have played.",
                     "Track personal stats and recent match history after completed games.",
                     "Browser-based access on mobile and desktop.",
                 ],
@@ -444,6 +500,10 @@ ${renderFaqSection(routeConfig.faq)}
             <section style="margin-top: 2rem;">
                 <h2>Play Big Two Online</h2>
                 <p>Ready to practice? Return to big2.app to create a room, invite friends, or jump into an online game.</p>
+                <ul>
+                    <li><a href="/">Play Big Two Online</a></li>
+${ROUTES.map((other) => `                    <li><a href="${other.route}">${escapeHtml(other.heading)}</a></li>`).join("\n")}
+                </ul>
             </section>
         </main>
     </noscript>`;
