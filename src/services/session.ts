@@ -40,7 +40,8 @@ const decodeJWTPayload = (token: string): JWTPayload | null => {
  */
 export const createSession = async (): Promise<UserSession> => {
     try {
-        const response = await axios.post(`${API_URL}/session`);
+        // A dead network must not leave the app on its loading screen.
+        const response = await axios.post(`${API_URL}/session`, undefined, { timeout: 8000 });
         const session = response.data as { session_id: string; username: string };
 
         // Store the session ID in localStorage

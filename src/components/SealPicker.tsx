@@ -74,7 +74,7 @@ const SealPicker = ({ open, onOpenChange }: SealPickerProps) => (
     <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
             title="Choose your seal"
-            className="inset-0 gap-4 rounded-none bg-background pb-[max(1rem,env(safe-area-inset-bottom))] md:inset-auto md:left-1/2 md:top-1/2 md:max-h-[calc(100dvh-32px)] md:w-[860px] md:max-w-[calc(100%-32px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-6"
+            className="inset-0 gap-4 rounded-none bg-background pt-[calc(var(--safe-top)+1rem)] pb-[max(1rem,env(safe-area-inset-bottom))] md:inset-auto md:left-1/2 md:top-1/2 md:max-h-[calc(100dvh-32px)] md:w-[860px] md:max-w-[calc(100%-32px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-6"
         >
             <Picker onDone={() => onOpenChange(false)} />
         </DialogContent>

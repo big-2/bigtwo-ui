@@ -10,6 +10,14 @@ import Seal from "./Seal";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent } from "./ui/dialog";
 
+/** Where a review comes from: the server, or a game kept on this device. */
+export interface ReviewSource {
+    getGameReview: (gameId: string) => Promise<GameReviewResponse | null>;
+    getTurnReview: (gameId: string, sequence: number) => Promise<TurnReviewResponse>;
+}
+
+const SERVER: ReviewSource = { getGameReview, getTurnReview };
+
 const STEP_MS = 800;
 const BUTTON = "press min-h-11 rounded-xl px-4 text-base font-medium disabled:opacity-40";
 
@@ -159,7 +167,12 @@ const RecentHands = ({ review, turn }: { review: GameReviewResponse; turn: Revie
 };
 
 /** Fetches win chances one turn at a time: the turn on screen first, then the likely mistakes. */
-const useTurnResults = (gameId: string, turns: ReviewedTurn[], selected: ReviewedTurn | undefined) => {
+const useTurnResults = (
+    source: ReviewSource,
+    gameId: string,
+    turns: ReviewedTurn[],
+    selected: ReviewedTurn | undefined
+) => {
     const [results, setResults] = useState<Record<number, TurnReviewResponse>>({});
     const [hasFailed, setHasFailed] = useState(false);
     const [loading, setLoading] = useState<number | null>(null);
@@ -179,7 +192,8 @@ const useTurnResults = (gameId: string, turns: ReviewedTurn[], selected: Reviewe
             return;
         }
         let cancelled = false;
-        getTurnReview(gameId, loading)
+        source
+            .getTurnReview(gameId, loading)
             .then((result) => !cancelled && setResults((known) => ({ ...known, [loading]: result })))
             .catch((error) => {
                 console.error("Failed to review a turn:", error);
@@ -191,12 +205,18 @@ const useTurnResults = (gameId: string, turns: ReviewedTurn[], selected: Reviewe
         return () => {
             cancelled = true;
         };
-    }, [gameId, loading]);
+    }, [source, gameId, loading]);
 
     return { results, hasFailed, retry: () => setHasFailed(false) };
 };
 
-const Replay = ({ gameId, review }: { gameId: string; review: GameReviewResponse }) => {
+interface ReplayProps {
+    source: ReviewSource;
+    gameId: string;
+    review: GameReviewResponse;
+}
+
+const Replay = ({ source, gameId, review }: ReplayProps) => {
     const { turns, moves } = review;
     const [index, setIndex] = useState(() =>
         Math.max(
@@ -207,7 +227,7 @@ const Replay = ({ gameId, review }: { gameId: string; review: GameReviewResponse
     const [step, setStep] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
     const turn: ReviewedTurn | undefined = turns[index];
-    const { results, hasFailed, retry } = useTurnResults(gameId, turns, turn);
+    const { results, hasFailed, retry } = useTurnResults(source, gameId, turns, turn);
 
     const actualLine = useMemo(() => (turn ? moves.slice(turn.sequence - 1).map((move) => move.cards) : []), [moves, turn]);
     const lastStep = turn ? Math.max(actualLine.length, turn.line.length) - 1 : 0;
@@ -348,7 +368,7 @@ type LoadState =
     | { stage: "loading" | "failed" | "unavailable" }
     | { stage: "ready"; gameId: string; review: GameReviewResponse };
 
-const ReviewLoader = ({ findGameId }: { findGameId: () => Promise<string> }) => {
+const ReviewLoader = ({ source, findGameId }: { source: ReviewSource; findGameId: () => Promise<string> }) => {
     const [state, setState] = useState<LoadState>({ stage: "loading" });
     const isLoading = state.stage === "loading";
 
@@ -359,7 +379,7 @@ const ReviewLoader = ({ findGameId }: { findGameId: () => Promise<string> }) => 
         let cancelled = false;
         const load = async (): Promise<LoadState> => {
             const gameId = await findGameId();
-            const review = await getGameReview(gameId);
+            const review = await source.getGameReview(gameId);
             return review ? { stage: "ready", gameId, review } : { stage: "unavailable" };
         };
         load()
@@ -387,7 +407,7 @@ const ReviewLoader = ({ findGameId }: { findGameId: () => Promise<string> }) => 
                 </div>
             );
         case "ready":
-            return <Replay gameId={state.gameId} review={state.review} />;
+            return <Replay source={source} gameId={state.gameId} review={state.review} />;
     }
 };
 
@@ -397,12 +417,17 @@ interface ReviewDialogProps {
 }
 
 /** Covers the page rather than replacing it, so reviewing right after a game keeps the player's seat. */
-const ReviewDialog = ({ open, onOpenChange, findGameId }: ReviewDialogProps & { findGameId: () => Promise<string> }) => (
+export const ReviewDialog = ({
+    open,
+    onOpenChange,
+    findGameId,
+    source = SERVER,
+}: ReviewDialogProps & { findGameId: () => Promise<string>; source?: ReviewSource }) => (
     <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent title="Game review" className="inset-0 rounded-none bg-background text-foreground shadow-none sm:px-8">
+        <DialogContent title="Game review" className="inset-0 rounded-none bg-background pt-[calc(var(--safe-top)+1rem)] text-foreground shadow-none sm:px-8">
             <div className="-mx-4 flex-1 overflow-y-auto px-4 pb-6 sm:-mx-8 sm:px-8">
                 <div className="mx-auto max-w-[1000px]">
-                    <ReviewLoader findGameId={findGameId} />
+                    <ReviewLoader source={source} findGameId={findGameId} />
                 </div>
             </div>
         </DialogContent>

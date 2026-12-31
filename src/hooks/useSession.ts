@@ -40,7 +40,6 @@ export const useSession = (): UseSessionReturn => {
 
     const createNewSession = useCallback(async () => {
         try {
-            setIsLoading(true);
             setError(null);
 
             const newSession = await createSession();
@@ -158,6 +157,17 @@ export const useSession = (): UseSessionReturn => {
             return false;
         }
     }, []);
+
+    // Someone who first opened the app without a connection gets a session when there is one.
+    useEffect(() => {
+        const retry = () => {
+            if (!hasStoredSession()) {
+                void createNewSession();
+            }
+        };
+        window.addEventListener('online', retry);
+        return () => window.removeEventListener('online', retry);
+    }, [createNewSession]);
 
     // Initialize session on mount
     useEffect(() => {
