@@ -46,7 +46,7 @@ const TileCards = () => (
 
 const Home: React.FC = () => {
     const navigate = useNavigate();
-    const { username, userUuid, avatar } = useSessionContext();
+    const { username, userUuid, avatar, createNewSession } = useSessionContext();
     const [rooms, setRooms] = useState<RoomListItem[] | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -241,9 +241,17 @@ const Home: React.FC = () => {
                 </section>
 
                 {isCutOff ? (
-                    <p className="border-t py-5 text-muted-foreground">
-                        {isOnline ? "Can’t reach the server." : "You are offline."} Open rooms show here when you reconnect.
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t py-5">
+                        <p className="text-muted-foreground">
+                            {isOnline ? "Can’t reach the server." : "You are offline."} Open rooms show here when you
+                            reconnect.
+                        </p>
+                        {isOnline && (
+                            <button type="button" onClick={createNewSession} className={cn(ROW_BUTTON, "bg-card")}>
+                                Try again
+                            </button>
+                        )}
+                    </div>
                 ) : (
                     <section>
                         <div className="flex items-center justify-between">

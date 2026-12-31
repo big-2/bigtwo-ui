@@ -6,6 +6,7 @@ import { RoomStats } from "../types.stats";
 import {
     CompletedGameDetailResponse,
     GameReviewResponse,
+    TendenciesResponse,
     TurnReviewResponse,
     ProfileStatsGameFilter,
     PlayerProfileStatsResponse,
@@ -279,5 +280,11 @@ export const getGameReview = async (gameId: string): Promise<GameReviewResponse 
 /** Win chances for one turn. Slow: the moves are played out hundreds of times. */
 export const getTurnReview = async (gameId: string, sequence: number): Promise<TurnReviewResponse> => {
     const response = await axios.get<TurnReviewResponse>(`${API_URL}/games/${gameId}/review/${sequence}`);
+    return response.data;
+};
+
+/** Slow: takes several seconds when the games have not been checked lately. */
+export const getMyTendencies = async (filter: ProfileStatsGameFilter = "all"): Promise<TendenciesResponse> => {
+    const response = await axios.get<TendenciesResponse>(`${API_URL}/player/me/tendencies`, { params: { filter } });
     return response.data;
 };
