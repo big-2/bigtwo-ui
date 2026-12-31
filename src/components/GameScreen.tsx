@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext";
 import { GameStart, useGame } from "../hooks/useGame";
@@ -35,6 +35,8 @@ interface GameScreenProps {
 }
 
 const LOW_CARD_COUNT = 4;
+// Long enough to see what was played before the turn moves on, even with animations off.
+const AUTO_PASS_DELAY_MS = 900;
 
 const TableCards = ({ cards, sizes, isPrevious }: { cards: string[]; sizes: TableSizes["play"]; isPrevious?: boolean }) => (
     <div className="flex" style={{ gap: Math.round(sizes.width / 13) }}>
@@ -156,10 +158,23 @@ const GameScreen = ({
     const canPlay = canAct && isPlayable;
     const canPass = canAct && table !== null;
 
-    const suggestions = useMemo(
-        () => (isMyTurn && settings.suggestHands ? suggestHands(hand, table && readHand(table.cards), isOpening) : []),
-        [hand, isMyTurn, isOpening, settings.suggestHands, table]
+    // Every hand that could be played now, needed for the hints and for auto-pass.
+    const playable = useMemo(
+        () => (isMyTurn ? suggestHands(hand, table && readHand(table.cards), isOpening) : []),
+        [hand, isMyTurn, isOpening, table]
     );
+    const suggestions = settings.suggestHands ? playable : [];
+    const mustPass = isMyTurn && table !== null && playable.length === 0;
+    // A pass the server did not accept is left to the player, so that it is not sent again and again.
+    const isAutoPassing = settings.autoPass && mustPass && !moveError;
+
+    useEffect(() => {
+        if (!isAutoPassing || !canPass) {
+            return;
+        }
+        const timer = window.setTimeout(() => sendMove([]), AUTO_PASS_DELAY_MS);
+        return () => window.clearTimeout(timer);
+    }, [isAutoPassing, canPass, sendMove]);
 
     // Names stay readable after someone leaves the room mid-game.
     const knownNames = useRef<Record<string, string>>({});
@@ -252,6 +267,9 @@ const GameScreen = ({
         }
         if (moveError) {
             return "That did not go through. Try again.";
+        }
+        if (isAutoPassing) {
+            return "Nothing to play. Passing";
         }
         if (selected.length > 0 && !isPlayable) {
             if (tableHand && selected.length !== tableHand.size) {
@@ -348,7 +366,7 @@ const GameScreen = ({
             })}
             {isMyTurn && suggestions.length === 0 && (
                 <p className="whitespace-nowrap text-[15px] text-muted-foreground">
-                    {table ? "Nothing beats this. Pass." : "Play any card."}
+                    {isAutoPassing ? "Nothing beats this." : table ? "Nothing beats this. Pass." : "Play any card."}
                 </p>
             )}
         </div>

@@ -8,6 +8,8 @@ export type TableColour = "jade" | "ink" | "lacquer" | "porcelain";
 export interface GameSettings {
     layout: HandLayout;
     suggestHands: boolean;
+    /** Pass without asking when no card in hand can beat the table. */
+    autoPass: boolean;
     speed: GameSpeed;
     table: TableColour;
 }
@@ -19,7 +21,7 @@ const TABLES: TableColour[] = ["jade", "ink", "lacquer", "porcelain"];
 
 // index.html reads the same key to set the table colour before first paint.
 const SETTINGS_KEY = "bigtwo.settings";
-const DEFAULT_SETTINGS: GameSettings = { layout: "rows", suggestHands: true, speed: "normal", table: "jade" };
+const DEFAULT_SETTINGS: GameSettings = { layout: "rows", suggestHands: true, autoPass: false, speed: "normal", table: "jade" };
 
 /** Carries over choices made before the settings were merged. */
 const loadLegacySettings = (): Partial<GameSettings> => {
@@ -37,6 +39,7 @@ const loadSettings = (): GameSettings => {
         return {
             layout: LAYOUTS.includes(saved.layout!) ? saved.layout! : DEFAULT_SETTINGS.layout,
             suggestHands: typeof saved.suggestHands === "boolean" ? saved.suggestHands : DEFAULT_SETTINGS.suggestHands,
+            autoPass: typeof saved.autoPass === "boolean" ? saved.autoPass : DEFAULT_SETTINGS.autoPass,
             speed: saved.speed && saved.speed in SPEED_RATES ? saved.speed : DEFAULT_SETTINGS.speed,
             table: TABLES.includes(saved.table!) ? saved.table! : DEFAULT_SETTINGS.table,
         };
