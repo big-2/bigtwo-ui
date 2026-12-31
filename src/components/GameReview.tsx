@@ -403,7 +403,7 @@ interface ReviewDialogProps {
 }
 
 /** Covers the page rather than replacing it, so reviewing right after a game keeps the player's seat. */
-const ReviewDialog = ({ open, onOpenChange, ...source }: ReviewDialogProps & ReviewSource) => (
+export const ReviewDialog = ({ open, onOpenChange, ...source }: ReviewDialogProps & ReviewSource) => (
     <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent title="Game review" className="inset-0 rounded-none bg-background text-foreground shadow-none sm:px-8">
             <div className="-mx-4 flex-1 overflow-y-auto px-4 pb-6 sm:-mx-8 sm:px-8">

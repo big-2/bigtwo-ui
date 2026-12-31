@@ -159,5 +159,7 @@ export interface TendencyMistake {
 export interface TendenciesResponse {
     /** Newest first. Turns only count when there was more than one legal move. */
     games: { game_id: string; turns: number; mistakes: TendencyMistake[] }[];
+    /** More than `games` when the server ran out of time. Asking again covers more. */
+    games_to_check: number;
     situations: { situation: "lead" | "single" | "pair" | "triple" | "five_card"; turns: number; mistakes: number }[];
 }
