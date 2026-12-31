@@ -9,8 +9,8 @@ import {
 import { getNormalizedApiUrl } from '../utils/config';
 import { extractSessionIdFromJWT } from '../utils/jwt';
 import { getSavedAvatar, saveAvatar } from '../services/api';
-
-const AVATAR_STORAGE_KEY = 'bigtwo.avatar';
+import { syncGames } from '../offline/sync';
+import { AVATAR_STORAGE_KEY } from '../services/account';
 
 interface UseSessionReturn {
     session: UserSession | null;
@@ -114,6 +114,7 @@ export const useSession = (): UseSessionReturn => {
     useEffect(() => {
         if (!userUuid) return;
 
+        void syncGames();
         const local = localStorage.getItem(AVATAR_STORAGE_KEY);
         getSavedAvatar()
             .then((saved) => {

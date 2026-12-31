@@ -1,9 +1,43 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { PreferencesPlugin } from '@capacitor/preferences';
 import axios from 'axios';
 
 import { getNormalizedApiUrl } from '../utils/config';
 
 const API_URL = getNormalizedApiUrl();
 const SESSION_STORAGE_KEY = 'session_id';
+
+// Registered here rather than imported, so that the website does not download the plugin's code.
+const Preferences = registerPlugin<PreferencesPlugin>('Preferences');
+
+/** iOS may clear localStorage, so the apps keep a second copy of the session. */
+const mirrorSession = async (token: string | null) => {
+    if (!Capacitor.isNativePlatform()) return;
+    const key = SESSION_STORAGE_KEY;
+    try {
+        await (token ? Preferences.set({ key, value: token }) : Preferences.remove({ key }));
+    } catch (error) {
+        console.warn('Could not keep a copy of the session:', error);
+    }
+};
+
+export const storeSession = async (token: string): Promise<void> => {
+    localStorage.setItem(SESSION_STORAGE_KEY, token);
+    await mirrorSession(token);
+};
+
+/** Brings the apps' copy back if localStorage lost it. Call before anything reads the session. */
+export const restoreSession = async (): Promise<void> => {
+    if (!Capacitor.isNativePlatform()) return;
+    const token = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (token) return mirrorSession(token);
+    try {
+        const { value } = await Preferences.get({ key: SESSION_STORAGE_KEY });
+        if (value) localStorage.setItem(SESSION_STORAGE_KEY, value);
+    } catch (error) {
+        console.warn('Could not restore the session:', error);
+    }
+};
 
 export interface UserSession {
     session_id: string;
@@ -44,8 +78,7 @@ export const createSession = async (): Promise<UserSession> => {
         const response = await axios.post(`${API_URL}/session`, undefined, { timeout: 8000 });
         const session = response.data as { session_id: string; username: string };
 
-        // Store the session ID in localStorage
-        localStorage.setItem(SESSION_STORAGE_KEY, session.session_id);
+        await storeSession(session.session_id);
 
         return session;
     } catch (error) {
@@ -80,8 +113,9 @@ export const getStoredSession = (): UserSession | null => {
 /**
  * Clears session from localStorage
  */
-export const clearSession = (): void => {
+export const clearSession = (): Promise<void> => {
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    return mirrorSession(null);
 };
 
 /**

@@ -1,7 +1,7 @@
 import axios from "axios";
 import { components } from "../types";
 import { getNormalizedApiUrl } from "../utils/config";
-import { clearSession } from "./session";
+import { clearSession, getSessionId } from "./session";
 import { RoomStats } from "../types.stats";
 import {
     CompletedGameDetailResponse,
@@ -36,10 +36,11 @@ axios.interceptors.request.use((config) => {
 axios.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
+        // A refusal of an earlier session, such as one replaced by linking, changes nothing.
+        const sent = error.config?.headers?.Authorization;
+        if (error.response?.status === 401 && sent === `Bearer ${getSessionId()}`) {
             console.log('JWT token expired or invalid, clearing session');
-            clearSession();
-            window.location.reload();
+            void clearSession().then(() => window.location.reload());
         }
         return Promise.reject(error);
     }
@@ -287,4 +288,18 @@ export const getTurnReview = async (gameId: string, sequence: number): Promise<T
 export const getMyTendencies = async (filter: ProfileStatsGameFilter = "all"): Promise<TendenciesResponse> => {
     const response = await axios.get<TendenciesResponse>(`${API_URL}/player/me/tendencies`, { params: { filter } });
     return response.data;
+};
+
+export const createLinkCode = async (): Promise<{ code: string; expires_in: number }> => {
+    const response = await axios.post(`${API_URL}/session/link-code`);
+    return response.data;
+};
+
+export const linkSession = async (code: string): Promise<{ session_id: string; avatar: string | null }> => {
+    const response = await axios.post(`${API_URL}/session/link`, { code });
+    return response.data;
+};
+
+export const deletePlayer = async (): Promise<void> => {
+    await axios.delete(`${API_URL}/player/me`);
 };

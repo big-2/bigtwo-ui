@@ -6,6 +6,8 @@ import App from "./App";
 import { SessionProvider } from "./contexts/SessionContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import { keepModel } from "./offline/model";
+import { syncGames } from "./offline/sync";
+import { restoreSession } from "./services/session";
 import { validateEnvironment } from "./utils/config";
 import "./index.css";
 
@@ -28,12 +30,20 @@ if (Capacitor.isNativePlatform()) {
         .catch((error) => console.warn("Offline support is unavailable:", error));
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <BrowserRouter>
-        <SessionProvider>
-            <SettingsProvider>
-                <App />
-            </SettingsProvider>
-        </SessionProvider>
-    </BrowserRouter>
-);
+window.addEventListener("online", () => void syncGames());
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void syncGames();
+});
+
+// The apps keep a second copy of the session, which has to be back before anything looks for one.
+void restoreSession().finally(() => {
+    ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+        <BrowserRouter>
+            <SessionProvider>
+                <SettingsProvider>
+                    <App />
+                </SettingsProvider>
+            </SessionProvider>
+        </BrowserRouter>
+    );
+});

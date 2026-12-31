@@ -1,3 +1,4 @@
+import axios from "axios";
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Bot, RefreshCcw, TrendingUp } from "lucide-react";
@@ -16,6 +17,7 @@ import {
     PlayerRecentGamesResponse,
 } from "../types.profile";
 import { useSessionContext } from "../contexts/SessionContext";
+import { cachedStats, cacheStats } from "../services/statsCache";
 import { GameReviewButton } from "./GameReview";
 import SeoHead from "./SeoHead";
 import Tendencies from "./Tendencies";
@@ -57,6 +59,7 @@ const MyStatsPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isDetailLoading, setIsDetailLoading] = useState(false);
     const [pageError, setPageError] = useState<string | null>(null);
+    const [isFromCache, setIsFromCache] = useState(false);
     const [detailError, setDetailError] = useState<string | null>(null);
     const [detailRefreshKey, setDetailRefreshKey] = useState(0);
 
@@ -91,6 +94,7 @@ const MyStatsPage: React.FC = () => {
     const loadProfile = useCallback(async () => {
         setIsLoading(true);
         setPageError(null);
+        setIsFromCache(false);
 
         try {
             const [statsResponse, recentGamesResponse] = await Promise.all([
@@ -100,13 +104,19 @@ const MyStatsPage: React.FC = () => {
 
             setStats(statsResponse);
             setRecentGames(recentGamesResponse);
+            cacheStats(userUuid, selectedFilter, { stats: statsResponse, recentGames: recentGamesResponse });
         } catch (error) {
             console.error("Failed to load profile page:", error);
-            setPageError("Unable to load your stats right now. Try again in a moment.");
+            // No reply at all means no connection to the server.
+            const cached = axios.isAxiosError(error) && !error.response ? cachedStats(userUuid, selectedFilter) : null;
+            setStats(cached?.stats ?? null);
+            setRecentGames(cached?.recentGames ?? null);
+            setIsFromCache(cached !== null);
+            setPageError(cached ? null : "Unable to load your stats right now. Try again in a moment.");
         } finally {
             setIsLoading(false);
         }
-    }, [selectedFilter]);
+    }, [selectedFilter, userUuid]);
 
     useEffect(() => {
         void loadProfile();
@@ -169,7 +179,11 @@ const MyStatsPage: React.FC = () => {
                 }
                 console.error("Failed to load match detail:", error);
                 setSelectedGame(null);
-                setDetailError("Unable to load this match detail right now.");
+                setDetailError(
+                    navigator.onLine
+                        ? "Unable to load this match detail right now."
+                        : "Match detail needs a connection."
+                );
             } finally {
                 if (!cancelled) {
                     setIsDetailLoading(false);
@@ -312,7 +326,7 @@ const MyStatsPage: React.FC = () => {
                                 value={formatNumber(stats?.summary.best_win_streak ?? 0)}
                             />
                         </div>
-                        {(recentGames?.games.length ?? 0) > 0 && (
+                        {(recentGames?.games.length ?? 0) > 0 && !isFromCache && (
                             <Tendencies key={`${selectedFilter}:${detailRefreshKey}`} filter={selectedFilter} />
                         )}
                         <PlayMixCard
@@ -325,6 +339,12 @@ const MyStatsPage: React.FC = () => {
                         />
                     </div>
                 </section>
+
+                {isFromCache && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                        No connection. Showing your stats from last time.
+                    </p>
+                )}
 
                 {pageError && (
                     <Alert variant="destructive">
@@ -480,7 +500,7 @@ const MyStatsPage: React.FC = () => {
                                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                                             <SummaryDatum
                                                 label="Room"
-                                                value={selectedGame.room_id}
+                                                value={selectedGame.room_id === "offline" ? "Offline" : selectedGame.room_id}
                                             />
                                             <SummaryDatum
                                                 label="Game Number"
@@ -500,10 +520,15 @@ const MyStatsPage: React.FC = () => {
                                             />
                                             <SummaryDatum
                                                 label="Duration"
-                                                value={formatDuration(
-                                                    selectedGame.started_at,
-                                                    selectedGame.completed_at
-                                                )}
+                                                value={
+                                                    // Offline games do not record when they started.
+                                                    selectedGame.room_id === "offline"
+                                                        ? "Not recorded"
+                                                        : formatDuration(
+                                                              selectedGame.started_at,
+                                                              selectedGame.completed_at
+                                                          )
+                                                }
                                             />
                                         </div>
 
