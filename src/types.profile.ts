@@ -132,3 +132,32 @@ export interface TurnReviewResponse {
     other_win_chance: number;
     reason: string;
 }
+
+export type TendencyTag =
+    | "missed_win"
+    | "opponent_went_out"
+    | "broke_five_card"
+    | "split_set"
+    | "spent_two"
+    | "held_two"
+    | "missed_lead"
+    | "fewer_cards"
+    | "too_high"
+    | "too_low"
+    | "passed"
+    | "should_pass"
+    | "unclear";
+
+export interface TendencyMistake {
+    sequence: number;
+    tag: TendencyTag;
+    /** Cards given up, with a win worth 12. */
+    cost: number;
+}
+
+/** Worked out from the latest games on every request. */
+export interface TendenciesResponse {
+    /** Newest first. Turns only count when there was more than one legal move. */
+    games: { game_id: string; turns: number; mistakes: TendencyMistake[] }[];
+    situations: { situation: "lead" | "single" | "pair" | "triple" | "five_card"; turns: number; mistakes: number }[];
+}

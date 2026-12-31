@@ -196,11 +196,11 @@ const useTurnResults = (gameId: string, turns: ReviewedTurn[], selected: Reviewe
     return { results, hasFailed, retry: () => setHasFailed(false) };
 };
 
-const Replay = ({ gameId, review }: { gameId: string; review: GameReviewResponse }) => {
+const Replay = ({ gameId, review, sequence }: { gameId: string; review: GameReviewResponse; sequence?: number }) => {
     const { turns, moves } = review;
     const [index, setIndex] = useState(() =>
         Math.max(
-            turns.findIndex((turn) => !turn.same_as_expert),
+            turns.findIndex((turn) => (sequence ? turn.sequence === sequence : !turn.same_as_expert)),
             0
         )
     );
@@ -348,7 +348,13 @@ type LoadState =
     | { stage: "loading" | "failed" | "unavailable" }
     | { stage: "ready"; gameId: string; review: GameReviewResponse };
 
-const ReviewLoader = ({ findGameId }: { findGameId: () => Promise<string> }) => {
+interface ReviewSource {
+    findGameId: () => Promise<string>;
+    /** The turn to open on. Defaults to the first one where the Expert differs. */
+    sequence?: number;
+}
+
+const ReviewLoader = ({ findGameId, sequence }: ReviewSource) => {
     const [state, setState] = useState<LoadState>({ stage: "loading" });
     const isLoading = state.stage === "loading";
 
@@ -387,7 +393,7 @@ const ReviewLoader = ({ findGameId }: { findGameId: () => Promise<string> }) => 
                 </div>
             );
         case "ready":
-            return <Replay gameId={state.gameId} review={state.review} />;
+            return <Replay gameId={state.gameId} review={state.review} sequence={sequence} />;
     }
 };
 
@@ -397,26 +403,32 @@ interface ReviewDialogProps {
 }
 
 /** Covers the page rather than replacing it, so reviewing right after a game keeps the player's seat. */
-const ReviewDialog = ({ open, onOpenChange, findGameId }: ReviewDialogProps & { findGameId: () => Promise<string> }) => (
+const ReviewDialog = ({ open, onOpenChange, ...source }: ReviewDialogProps & ReviewSource) => (
     <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent title="Game review" className="inset-0 rounded-none bg-background text-foreground shadow-none sm:px-8">
             <div className="-mx-4 flex-1 overflow-y-auto px-4 pb-6 sm:-mx-8 sm:px-8">
                 <div className="mx-auto max-w-[1000px]">
-                    <ReviewLoader findGameId={findGameId} />
+                    <ReviewLoader {...source} />
                 </div>
             </div>
         </DialogContent>
     </Dialog>
 );
 
-export const GameReviewButton = ({ gameId, label = "Review my moves" }: { gameId: string; label?: string }) => {
+interface GameReviewButtonProps {
+    gameId: string;
+    label?: string;
+    sequence?: number;
+}
+
+export const GameReviewButton = ({ gameId, label = "Review my moves", sequence }: GameReviewButtonProps) => {
     const [isOpen, setIsOpen] = useState(false);
     return (
         <>
             <Button variant="outline" onClick={() => setIsOpen(true)}>
                 {label}
             </Button>
-            <ReviewDialog open={isOpen} onOpenChange={setIsOpen} findGameId={async () => gameId} />
+            <ReviewDialog open={isOpen} onOpenChange={setIsOpen} findGameId={async () => gameId} sequence={sequence} />
         </>
     );
 };

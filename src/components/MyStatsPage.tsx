@@ -18,6 +18,7 @@ import {
 import { useSessionContext } from "../contexts/SessionContext";
 import { GameReviewButton } from "./GameReview";
 import SeoHead from "./SeoHead";
+import Tendencies from "./Tendencies";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -311,6 +312,9 @@ const MyStatsPage: React.FC = () => {
                                 value={formatNumber(stats?.summary.best_win_streak ?? 0)}
                             />
                         </div>
+                        {(recentGames?.games.length ?? 0) > 0 && (
+                            <Tendencies key={`${selectedFilter}:${detailRefreshKey}`} filter={selectedFilter} />
+                        )}
                         <PlayMixCard
                             passes={stats?.play_style.total_passes ?? 0}
                             singles={stats?.play_style.total_single_plays ?? 0}
