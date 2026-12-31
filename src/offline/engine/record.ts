@@ -11,6 +11,8 @@ export interface GameRecord {
     moves: Move[];
     /** Milliseconds since the epoch, or null while the game is on. */
     finishedAt: number | null;
+    /** What the server said to a finished game. Missing while it waits to be sent. */
+    sync?: "saved" | "rejected";
 }
 
 /** The table after the recorded moves. Throws if they do not replay. */

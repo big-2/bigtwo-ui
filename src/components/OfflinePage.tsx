@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { BOT_SEAL_ID } from "../data/seals";
 import type { GameRecord, Level } from "../offline/engine/record";
@@ -6,6 +6,7 @@ import { chooseExpert, reviewGame, reviewTurn } from "../offline/engineClient";
 import { deal, LocalGame, PLAYER_IDS } from "../offline/localGame";
 import { keepModel } from "../offline/model";
 import { loadGames, saveGame } from "../offline/storage";
+import { subscribeToSync, syncCount, syncGames } from "../offline/sync";
 import { ConnectionState } from "../services/websocket-reconnect";
 import { ReviewDialog, type ReviewSource } from "./GameReview";
 import GameScreen from "./GameScreen";
@@ -87,8 +88,10 @@ const OfflinePage = () => {
     const [game, setGame] = useState<LocalGame | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [reviewing, setReviewing] = useState<GameRecord | null>(null);
-    // Read again whenever the list is shown.
-    const saved = useMemo(() => (game ? null : loadGames()), [game]);
+    // A sync can add and mark games, so the list is read again after one.
+    useSyncExternalStore(subscribeToSync, syncCount);
+    const saved = game ? null : loadGames();
+    const waiting = saved?.finished.filter((record) => !record.sync).length ?? 0;
 
     useEffect(() => {
         keepModel().catch((error) => console.warn("Could not keep the Expert for later:", error));
@@ -100,7 +103,12 @@ const OfflinePage = () => {
         setGame(
             new LocalGame(record, {
                 chooseExpert,
-                save: saveGame,
+                save: (played) => {
+                    saveGame(played);
+                    if (played.finishedAt !== null) void syncGames();
+                },
+                // Ahead of the review, which asks for the same turns.
+                onChoice: (played, sequence) => void reviewTurn(played, sequence).catch(() => {}),
                 onExpertFailed: () => setNotice("Expert didn’t load. The bots are playing Easy."),
             })
         );
@@ -140,8 +148,13 @@ const OfflinePage = () => {
                                     Play offline
                                 </h1>
                                 <p className="text-muted-foreground">
-                                    Bots and game review work without a connection. These games stay on this device.
+                                    Bots and game review work without a connection.
                                 </p>
+                                {waiting > 0 && (
+                                    <p role="status" className="text-[15px] text-muted-foreground">
+                                        {waiting} {waiting === 1 ? "game" : "games"} waiting to be sent.
+                                    </p>
+                                )}
                             </div>
                         </div>
 

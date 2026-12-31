@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameRecord } from "./engine/record";
-import { loadGames, saveGame } from "./storage";
+import { addGames, loadGames, markSynced, saveGame } from "./storage";
 import { memoryStorage } from "./testing";
 
 const EMPTY = { current: null, finished: [] };
@@ -23,11 +23,35 @@ describe("saved games", () => {
         expect(loadGames()).toEqual({ current: null, finished: [record("a", 1)] });
     });
 
-    it("keeps the last 50, newest first", () => {
+    it("keeps the last 50 the server has answered for, newest first", () => {
         for (let i = 0; i < 55; i++) saveGame(record(`${i}`, i + 1));
+        expect(loadGames().finished).toHaveLength(55);
+        markSynced(Array.from({ length: 55 }, (_, i) => ({ id: `${i}`, status: "saved" })));
         const { finished } = loadGames();
         expect(finished).toHaveLength(50);
         expect(finished[0].id).toBe("54");
+    });
+
+    it("never drops a waiting game to make room, up to 500", () => {
+        saveGame(record("waiting", 1));
+        for (let i = 0; i < 60; i++) saveGame({ ...record(`${i}`, i + 2), sync: i % 2 ? "saved" : "rejected" });
+        expect(loadGames().finished).toHaveLength(50);
+        expect(loadGames().finished.at(-1)!.id).toBe("waiting");
+        for (let i = 0; i < 510; i++) saveGame(record(`new-${i}`, i + 100));
+        const { finished } = loadGames();
+        expect(finished).toHaveLength(500);
+        expect(finished.every((game) => !game.sync)).toBe(true);
+    });
+
+    it("adds missing games in order of when they finished", () => {
+        saveGame(record("b", 20));
+        saveGame(record("current"));
+        addGames([record("c", 30), record("a", 10), record("b", 99), record("current", 5), record("broken")]);
+        expect(loadGames().finished.map(({ id, finishedAt }) => [id, finishedAt])).toEqual([
+            ["c", 30],
+            ["b", 20],
+            ["a", 10],
+        ]);
     });
 
     it.each(["not json", "null", "7", "[]", '{"current":{},"finished":{}}', '{"finished":[null,1,{"moves":[]}]}'])(
