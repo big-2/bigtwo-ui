@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getMyTendencies } from "../services/api";
 import { ProfileStatsGameFilter, TendenciesResponse, TendencyTag } from "../types.profile";
-import { GameReviewButton } from "./GameReview";
+import { ReviewDialog } from "./GameReview";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 
@@ -12,7 +12,10 @@ const MIN_REPEATS = 2;
 const MAX_HABITS = 3;
 /** Below this, a situation says more about the cards dealt than about the player. */
 const MIN_SITUATION_TURNS = 10;
-const TREND_GAMES = 10;
+/** Games in the "latest" half of the comparison over time, with fewer until there are enough. */
+const trendGames = (count: number) => (count >= 40 ? 20 : 10);
+/** Enough for a slow server to cover every game, without asking forever if it keeps forgetting. */
+const MAX_REQUESTS = 8;
 
 const HABITS: Record<Exclude<TendencyTag, "unclear">, { title: string; tip: string }> = {
     missed_win: {
@@ -91,8 +94,10 @@ const findHabits = ({ games }: TendenciesResponse) => {
 const mistakesPerGame = (games: TendenciesResponse["games"]) =>
     (games.reduce((sum, game) => sum + game.mistakes.length, 0) / games.length).toFixed(1);
 
-const Findings = ({ tendencies }: { tendencies: TendenciesResponse }) => {
+const Findings = ({ tendencies, isPartial }: { tendencies: TendenciesResponse; isPartial: boolean }) => {
     const { games } = tendencies;
+    // Held here so an open review stays open when newly checked games change the list of habits.
+    const [example, setExample] = useState<{ gameId: string; sequence: number } | null>(null);
     if (games.length < MIN_GAMES) {
         return (
             <p className="text-sm text-muted-foreground">
@@ -108,8 +113,9 @@ const Findings = ({ tendencies }: { tendencies: TendenciesResponse }) => {
         .filter((situation) => situation.turns >= MIN_SITUATION_TURNS)
         .map((situation) => ({ ...situation, sound: 1 - situation.mistakes / situation.turns }))
         .sort((a, b) => b.sound - a.sound);
-    const latest = games.slice(0, TREND_GAMES);
-    const earlier = games.slice(TREND_GAMES);
+    const recent = trendGames(games.length);
+    const latest = games.slice(0, recent);
+    const earlier = games.slice(recent);
 
     return (
         <div className="space-y-6">
@@ -120,8 +126,8 @@ const Findings = ({ tendencies }: { tendencies: TendenciesResponse }) => {
                         : `${mistakes} clear ${mistakes === 1 ? "mistake" : "mistakes"} in ${turns} choices.`}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                    {earlier.length >= TREND_GAMES
-                        ? `${mistakesPerGame(latest)} a game in your latest ${TREND_GAMES}, ${mistakesPerGame(earlier)} in the ${earlier.length} before.`
+                    {earlier.length >= recent
+                        ? `${mistakesPerGame(latest)} a game in your latest ${recent}, ${mistakesPerGame(earlier)} in the ${earlier.length} before.`
                         : `${mistakesPerGame(games)} a game over your last ${games.length}.`}
                 </p>
             </div>
@@ -130,7 +136,11 @@ const Findings = ({ tendencies }: { tendencies: TendenciesResponse }) => {
                 <section className="space-y-3">
                     <h3 className="text-sm font-medium text-muted-foreground">What to work on</h3>
                     {habits.length === 0 ? (
-                        <p className="text-sm">No mistake keeps coming back. Review single games to find the rest.</p>
+                        <p className="text-sm">
+                            {isPartial
+                                ? "No repeated mistakes so far."
+                                : "No mistake keeps coming back. Review single games to find the rest."}
+                        </p>
                     ) : (
                         <ol className="divide-y divide-border/70">
                             {habits.map(({ tag, title, tip, found }) => (
@@ -147,11 +157,9 @@ const Findings = ({ tendencies }: { tendencies: TendenciesResponse }) => {
                                         </p>
                                         <p className="max-w-[60ch] text-sm text-muted-foreground">{tip}</p>
                                     </div>
-                                    <GameReviewButton
-                                        gameId={found[0].gameId}
-                                        sequence={found[0].sequence}
-                                        label="See example"
-                                    />
+                                    <Button variant="outline" onClick={() => setExample(found[0])}>
+                                        See example
+                                    </Button>
                                 </li>
                             ))}
                         </ol>
@@ -183,6 +191,15 @@ const Findings = ({ tendencies }: { tendencies: TendenciesResponse }) => {
                     </section>
                 )}
             </div>
+
+            {example && (
+                <ReviewDialog
+                    open
+                    onOpenChange={(open) => !open && setExample(null)}
+                    findGameId={async () => example.gameId}
+                    sequence={example.sequence}
+                />
+            )}
         </div>
     );
 };
@@ -190,46 +207,68 @@ const Findings = ({ tendencies }: { tendencies: TendenciesResponse }) => {
 /** Remount with a new key to check again. */
 const Tendencies = ({ filter }: { filter: ProfileStatsGameFilter }) => {
     const [tendencies, setTendencies] = useState<TendenciesResponse | null>(null);
-    const [hasFailed, setHasFailed] = useState(false);
+    const [status, setStatus] = useState<"checking" | "done" | "failed">("checking");
+    const isChecking = status === "checking";
 
     useEffect(() => {
-        if (hasFailed) {
+        if (!isChecking) {
             return;
         }
         let cancelled = false;
-        getMyTendencies(filter)
-            .then((result) => !cancelled && setTendencies(result))
-            .catch((error) => {
-                console.error("Failed to load tendencies:", error);
-                if (!cancelled) {
-                    setHasFailed(true);
+        const check = async () => {
+            for (let request = 0; request < MAX_REQUESTS && !cancelled; request++) {
+                const result = await getMyTendencies(filter);
+                if (cancelled) {
+                    return;
                 }
-            });
+                // A restarted server starts over, so never show fewer games than before.
+                setTendencies((known) => (known && known.games.length > result.games.length ? known : result));
+                if (result.games.length >= result.games_to_check) {
+                    return setStatus("done");
+                }
+            }
+            throw new Error("The server did not get through all games");
+        };
+        check().catch((error) => {
+            console.error("Failed to load tendencies:", error);
+            if (!cancelled) {
+                setStatus("failed");
+            }
+        });
         return () => {
             cancelled = true;
         };
-    }, [filter, hasFailed]);
+    }, [filter, isChecking]);
+
+    const covered = tendencies?.games.length ?? 0;
+    const progress = `${covered} of ${tendencies?.games_to_check} games`;
 
     return (
         <Card>
             <CardHeader>
                 <CardTitle>Your habits</CardTitle>
-                <CardDescription>Your latest games, up to 20, compared with how the Expert bot would play.</CardDescription>
+                <CardDescription>Your latest games, up to 100, compared with how the Expert bot would play.</CardDescription>
             </CardHeader>
-            <CardContent>
-                {tendencies ? (
-                    <Findings tendencies={tendencies} />
-                ) : hasFailed ? (
+            <CardContent className="space-y-6">
+                {isChecking && (
+                    <p className="text-sm text-muted-foreground" role="status">
+                        {tendencies
+                            ? `Checked ${progress} so far. Still going…`
+                            : "Checking your moves against the Expert. This can take a few seconds…"}
+                    </p>
+                )}
+                {status === "failed" && (
                     <div className="flex flex-wrap items-center gap-3">
-                        <p className="text-sm">Your habits didn’t load.</p>
-                        <Button variant="outline" onClick={() => setHasFailed(false)}>
+                        <p className="text-sm">
+                            {tendencies ? `Only ${progress} could be checked.` : "Your habits didn’t load."}
+                        </p>
+                        <Button variant="outline" onClick={() => setStatus("checking")}>
                             Try again
                         </Button>
                     </div>
-                ) : (
-                    <p className="text-sm text-muted-foreground" role="status">
-                        Checking your moves against the Expert. This can take up to half a minute…
-                    </p>
+                )}
+                {tendencies && (status === "done" || covered >= MIN_GAMES) && (
+                    <Findings tendencies={tendencies} isPartial={status !== "done"} />
                 )}
             </CardContent>
         </Card>
