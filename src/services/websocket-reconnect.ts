@@ -59,7 +59,14 @@ function calculateBackoffDelay(attempt: number, baseDelay: number, maxDelay: num
     return Math.min(exponentialDelay + jitter, maxDelay);
 }
 
-export class ReconnectingWebSocket {
+/** What the game screen needs of a connection. A game on this device provides the same. */
+export interface GameSocket {
+    addMessageListener(listener: (message: string) => void): () => void;
+    send(message: string): boolean;
+    isConnected(): boolean;
+}
+
+export class ReconnectingWebSocket implements GameSocket {
     private socket: WebSocket | null = null;
     private config: WebSocketConfig & {
         maxReconnectAttempts: number;

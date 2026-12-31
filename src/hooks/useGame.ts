@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ReconnectingWebSocket } from "../services/websocket-reconnect";
+import type { GameSocket } from "../services/websocket-reconnect";
 import { WebSocketMessage } from "../types.websocket";
 import { readHand, sortByRank } from "../utils/bigTwoHands";
 import { TableMotion } from "./useTableMotion";
@@ -111,7 +111,7 @@ const isNewDeal = (start: GameStart) =>
     Object.values(start.cardCounts).every((count) => count === HAND_SIZE);
 
 interface UseGameOptions {
-    socket: ReconnectingWebSocket | null;
+    socket: GameSocket | null;
     uuid: string;
     initialGame: GameStart;
     speedRate: number;
