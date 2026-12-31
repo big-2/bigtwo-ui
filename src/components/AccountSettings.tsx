@@ -53,7 +53,10 @@ const ShowCode = () => {
         });
     return (
         <>
-            <p>On your other device, open Settings, choose Enter a code and type this.</p>
+            <p>
+                On your other device, open Settings, choose Enter a code and type this. Keep it to yourself: whoever uses
+                it can play as you.
+            </p>
             {made && (
                 <div role="status" className="text-center">
                     <p className="figures select-all text-[32px] font-bold tracking-wider">{made.code}</p>
