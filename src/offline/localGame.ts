@@ -28,6 +28,8 @@ interface Options {
     chooseExpert: (view: PlayerView) => Promise<Move>;
     /** Called after every move. */
     save: (record: GameRecord) => void;
+    /** The person has moved where they had a choice. `sequence` counts from 1. */
+    onChoice?: (record: GameRecord, sequence: number) => void;
     /** The Expert could not be used and a bot played an Easy move instead. */
     onExpertFailed?: () => void;
     /** How long a bot takes, as on the server. */
@@ -126,10 +128,12 @@ export class LocalGame implements GameSocket {
     private play(move: Move) {
         const { table, record } = this;
         const seat = table.turn;
+        const hadChoice = seat === 0 && legalNow(table).length > 1;
         if (!applyMove(table, move)) return false;
         record.moves.push(move);
         if (table.winner !== null) record.finishedAt = Date.now();
         this.options.save(record);
+        if (hadChoice) this.options.onChoice?.(record, record.moves.length);
         const player = PLAYER_IDS[seat];
         if (table.winner !== null) {
             this.emit("GAME_WON", { winner: player, winning_hand: toCodes(move) });
