@@ -52,6 +52,26 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
     </div>
 );
 
+const Switch = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) => (
+    <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className="flex h-11 w-[60px] flex-shrink-0 items-center justify-end"
+    >
+        <span className={cn("relative h-8 w-[52px] rounded-full transition-colors", checked ? "bg-primary" : "bg-border")}>
+            <span
+                className={cn(
+                    "absolute left-[3px] top-[3px] h-[26px] w-[26px] rounded-full transition-transform",
+                    checked ? "translate-x-5 bg-primary-foreground" : "bg-white"
+                )}
+            />
+        </span>
+    </button>
+);
+
 interface SettingsDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -91,28 +111,19 @@ const SettingsDialog = ({ open, onOpenChange }: SettingsDialogProps) => {
                 </p>
 
                 <Row label="Suggest hands">
-                    <button
-                        type="button"
-                        role="switch"
-                        aria-checked={settings.suggestHands}
-                        aria-label="Suggest hands"
-                        onClick={() => updateSettings({ suggestHands: !settings.suggestHands })}
-                        className="flex h-11 w-[60px] items-center justify-end"
-                    >
-                        <span
-                            className={cn(
-                                "relative h-8 w-[52px] rounded-full transition-colors",
-                                settings.suggestHands ? "bg-primary" : "bg-border"
-                            )}
-                        >
-                            <span
-                                className={cn(
-                                    "absolute left-[3px] top-[3px] h-[26px] w-[26px] rounded-full transition-transform",
-                                    settings.suggestHands ? "translate-x-5 bg-primary-foreground" : "bg-white"
-                                )}
-                            />
-                        </span>
-                    </button>
+                    <Switch
+                        label="Suggest hands"
+                        checked={settings.suggestHands}
+                        onChange={(suggestHands) => updateSettings({ suggestHands })}
+                    />
+                </Row>
+
+                <Row label="Auto-pass when nothing beats">
+                    <Switch
+                        label="Auto-pass when nothing beats"
+                        checked={settings.autoPass}
+                        onChange={(autoPass) => updateSettings({ autoPass })}
+                    />
                 </Row>
 
                 <Row label="Speed">
