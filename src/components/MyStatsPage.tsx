@@ -180,9 +180,9 @@ const MyStatsPage: React.FC = () => {
                 console.error("Failed to load match detail:", error);
                 setSelectedGame(null);
                 setDetailError(
-                    navigator.onLine
-                        ? "Unable to load this match detail right now."
-                        : "Match detail needs a connection."
+                    axios.isAxiosError(error) && !error.response
+                        ? "Match detail needs a connection."
+                        : "Unable to load this match detail right now."
                 );
             } finally {
                 if (!cancelled) {
