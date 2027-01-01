@@ -55,6 +55,8 @@ const App: React.FC = () => {
 
     return (
         <div className="flex min-h-dvh flex-col bg-background text-foreground">
+            {/* Keeps a scrolled page from showing through the phone's clock and battery. */}
+            <div aria-hidden="true" className="fixed inset-x-0 top-0 z-40 h-[var(--safe-top)] bg-background" />
             {!isFullScreen && <Header />}
             <div role={isFullScreen ? undefined : "main"} className={cn("flex-1", !isFullScreen && "pb-20 sm:pb-0")}>
                 <Routes>
