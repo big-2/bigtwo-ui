@@ -15,6 +15,15 @@ export interface HandSizes {
     rowGap: number | null;
 }
 
+interface PlaySizes {
+    width: number;
+    height: number;
+    rank: number;
+    pip: number;
+    padding: number;
+    radius: number;
+}
+
 export interface TableSizes {
     /** Wide layout: controls and hand span the screen. Otherwise a single phone column. */
     isWide: boolean;
@@ -23,10 +32,19 @@ export interface TableSizes {
     seal: number;
     button: number;
     hand: HandSizes;
-    play: { width: number; height: number; rank: number; pip: number; padding: number; radius: number };
+    play: PlaySizes;
+    /** For plays of up to three cards, where there is room for larger ones. */
+    smallPlay: PlaySizes;
 }
 
-const play = (width: number, height: number, rank: number, pip: number, padding: number, radius: number) => ({
+const play = (
+    width: number,
+    height: number,
+    rank: number,
+    pip: number,
+    padding: number,
+    radius: number
+): PlaySizes => ({
     width,
     height,
     rank,
@@ -49,6 +67,15 @@ const hand = (
 
 /** Picks card and seal sizes so the whole game fits the window without scrolling. */
 export const getTableSizes = (width: number, height: number, layout: HandLayout): TableSizes => {
+    const sizes = pickSizes(width, height, layout);
+    return { ...sizes, smallPlay: sizes.smallPlay ?? sizes.play };
+};
+
+const pickSizes = (
+    width: number,
+    height: number,
+    layout: HandLayout
+): Omit<TableSizes, "smallPlay"> & { smallPlay?: PlaySizes } => {
     const isFan = layout === "fan";
 
     if (width >= 768) {
@@ -89,8 +116,9 @@ export const getTableSizes = (width: number, height: number, layout: HandLayout)
             isInline: false,
             seal: 56,
             button: 54,
-            hand: isFan ? hand(86, 128, 23, 14, 5, 9, 20, 58) : hand(64, 90, 28, 19, 8, 8, 14, 56, 16),
+            hand: isFan ? hand(86, 128, 23, 14, 5, 9, 20, 58) : hand(66, 92, 28, 19, 8, 8, 14, 58, 14),
             play: play(67, 94, 29, 32, 7, 9),
+            smallPlay: play(84, 118, 36, 40, 9, 10),
         };
     }
     if (height >= 610) {

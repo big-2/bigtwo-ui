@@ -601,6 +601,14 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             });
     };
 
+    // Against bots there is nobody else to wait for.
+    const handlePlayAgain = () => {
+        handleReturnToLobby();
+        socketRef.current?.send(JSON.stringify({ type: "READY", payload: { is_ready: true } }));
+        setIsAutoDealing(true);
+    };
+    const canPlayAgain = isHost && humanPlayers.length === 1 && playerUuids.length === 4;
+
     const handleLeaveRoom = () => {
         console.log("Leave room button clicked");
 
@@ -654,6 +662,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     botUuids={botUuids}
                     botDifficultyByUuid={botDifficultyByUuid}
                     onReturnToLobby={handleReturnToLobby}
+                    onPlayAgain={canPlayAgain ? handlePlayAgain : undefined}
                     onExit={() => navigate("/")}
                 />
             ) : (
