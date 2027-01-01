@@ -17,7 +17,7 @@ interface HandProps {
     onSelect: (cards: string[]) => void;
     onReorder: (cards: string[]) => void;
     onFlick: () => void;
-    /** Phones: centres the rows. The buttons are below, so a hand down to one row stays at the bottom. */
+    /** Phones: centres the rows. */
     isCentered: boolean;
 }
 
@@ -67,8 +67,9 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
     const perRow = isSplit ? Math.ceil(cards.length / 2) : cards.length;
     const step = Math.min(sizes.maxStep, (width - sizes.width) / Math.max(1, perRow - 1));
     const rowHeight = sizes.height + (sizes.rowGap ?? 0);
-    const height = sizes.lift + sizes.height + (isSplit ? rowHeight : 0);
-    const top = sizes.lift;
+    // A hand down to one row keeps the space of two, and stays next to the buttons below it.
+    const height = sizes.lift + sizes.height + (canSplit ? rowHeight : 0);
+    const top = sizes.lift + (canSplit && !isSplit ? rowHeight : 0);
 
     const countIn = (row: number) => (row ? cards.length - perRow : perRow);
     const startOf = (row: number) => (isCentered ? (width - sizes.width - (countIn(row) - 1) * step) / 2 : 0);
@@ -201,6 +202,7 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
     return (
         <div
             ref={container}
+            data-moves
             className="relative w-full flex-shrink-0 touch-none select-none"
             style={{ height }}
             onPointerDown={handlePointerDown}

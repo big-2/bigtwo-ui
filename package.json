@@ -11,6 +11,7 @@
         "start": "vite",
         "gen": "npx openapi-typescript ../backend/openapi.json -o src/types.d.ts",
         "test": "vitest run",
+        "check:steady": "node scripts/check-steady.mjs",
         "sync:native": "node scripts/check-native-env.mjs && npm run build && cap sync",
         "build:kernel": "cd kernel && RUSTFLAGS=\"-C target-feature=+simd128 -C link-arg=-zstack-size=16384\" cargo build -j 2 --release --target wasm32-unknown-unknown && cp target/wasm32-unknown-unknown/release/kernel.wasm ../src/offline/engine/kernel.wasm"
     },

@@ -145,8 +145,8 @@ const MyStatsPage = () => {
                                 aria-pressed={filter === value}
                                 onClick={() => setSearchParams(value === "all" ? {} : { filter: value }, { replace: true })}
                                 className={cn(
-                                    "press h-10 rounded-[10px] px-3 text-[15px] font-medium",
-                                    filter === value ? "bg-card font-semibold" : "text-muted-foreground"
+                                    "press h-10 rounded-[10px] px-3 text-[15px] font-semibold",
+                                    filter === value ? "bg-card" : "text-muted-foreground"
                                 )}
                             >
                                 {label}
@@ -157,11 +157,6 @@ const MyStatsPage = () => {
                 </header>
 
                 {status === "loading" && !stats && <p className="px-1 text-muted-foreground">Loading your games…</p>}
-                {status === "cached" && (
-                    <p role="status" className="px-1 text-muted-foreground">
-                        Could not reach the server. Showing your stats from last time.
-                    </p>
-                )}
                 {status === "failed" && (
                     <div role="alert" className="flex flex-wrap items-center gap-3 px-1">
                         <p>Your stats didn’t load.</p>
@@ -183,28 +178,32 @@ const MyStatsPage = () => {
                     </section>
                 )}
 
-                {isLoaded && games.length > 0 && (
-                    <Tendencies key={`${filter}:${games[0].game_id}`} filter={filter} />
+                {games.length > 0 && (
+                    <Tendencies
+                        key={isLoaded ? `${filter}:${games[0].game_id}` : "waiting"}
+                        filter={filter}
+                        stage={isLoaded ? "ready" : status === "cached" ? "offline" : "waiting"}
+                    />
                 )}
+
+                {stats && hasPlayed && <PlayMix style={stats.play_style} />}
 
                 {games.length > 0 && (
                     <section aria-labelledby="games" className="px-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                            <h2 id="games" className="text-[17px] font-semibold">
-                                Your games
-                            </h2>
-                            {summary && (
-                                <p className="text-[15px] text-muted-foreground">
+                        <h2 id="games" className="text-[17px] font-semibold">
+                            Your games
+                        </h2>
+                        {summary && (
+                            <div className="text-[15px] text-muted-foreground">
+                                <p className="truncate">
                                     {formatNumber(summary.games_played)} played, {formatNumber(summary.wins)} won (
                                     {Math.round(summary.win_rate * 100)}%)
                                 </p>
-                            )}
-                        </div>
-                        {summary && summary.best_win_streak > 1 && (
-                            <p className="text-[15px] text-muted-foreground">
-                                Best run: {summary.best_win_streak} wins in a row
-                                {summary.current_win_streak > 1 && `. Now on ${summary.current_win_streak}`}
-                            </p>
+                                <p className="truncate">
+                                    Best run: {summary.best_win_streak} {summary.best_win_streak === 1 ? "win" : "wins"} in a row
+                                    {summary.current_win_streak > 1 && `. Now on ${summary.current_win_streak}`}
+                                </p>
+                            </div>
                         )}
                         <ul className="mt-1 divide-y">
                             {games.map((game) => {
@@ -240,8 +239,6 @@ const MyStatsPage = () => {
                         </ul>
                     </section>
                 )}
-
-                {stats && hasPlayed && <PlayMix style={stats.play_style} />}
             </div>
 
             {reviewing && (

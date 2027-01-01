@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { cn } from "../lib/utils";
 import { getMyTendencies } from "../services/api";
 import { ProfileStatsGameFilter, TendenciesResponse, TendencyTag } from "../types.profile";
 import { ReviewDialog } from "./GameReview";
+import Steady from "./Steady";
 import { Button } from "./ui/button";
 
 const MIN_GAMES = 3;
@@ -94,6 +95,49 @@ const findHabits = ({ games }: TendenciesResponse) => {
         .slice(0, MAX_HABITS);
 };
 
+type Habit = ReturnType<typeof findHabits>[number];
+
+const HabitList = ({ habits, onPick }: { habits: Habit[]; onPick?: (habit: Habit) => void }) => (
+    <ol className="divide-y">
+        {habits.map((habit) => (
+            <li key={habit.tag}>
+                <button
+                    type="button"
+                    onClick={() => onPick?.(habit)}
+                    className="press flex w-full items-center gap-3 py-3 text-left"
+                >
+                    <span className="min-w-0 flex-1">
+                        <span className="block text-[17px] font-semibold">{habit.title}</span>
+                        <span className="mt-0.5 block text-[15px] leading-snug text-card-foreground/80">{habit.tip}</span>
+                    </span>
+                    <span className="figures w-10 text-right text-xl font-semibold text-low">
+                        {habit.found.length}×<span className="sr-only">, see an example</span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="h-5 w-5 flex-shrink-0 opacity-70" />
+                </button>
+            </li>
+        ))}
+    </ol>
+);
+
+const ALL_HABITS: Habit[] = (Object.keys(HABITS) as (keyof typeof HABITS)[]).map((tag) => ({
+    ...HABITS[tag],
+    tag,
+    found: [],
+    cost: 0,
+}));
+
+/** The most space the list can need: in every row, whichever habit is the tallest. */
+const TALLEST_LIST = (
+    <div className="divide-y">
+        {Array.from({ length: MAX_HABITS }, (_, row) => (
+            <Steady key={row} others={ALL_HABITS.map((habit) => <HabitList key={habit.tag} habits={[habit]} />)}>
+                {null}
+            </Steady>
+        ))}
+    </div>
+);
+
 const mistakesPerGame = (games: TendenciesResponse["games"]) =>
     games.reduce((sum, game) => sum + game.mistakes.length, 0) / games.length;
 
@@ -106,145 +150,138 @@ const describeTrend = (now: number, before: number) => {
     return "About as many mistakes as before";
 };
 
-const Trend = ({ games }: { games: TendenciesResponse["games"] }) => {
+const LONGEST_HEADLINE = "You make about half as many mistakes as you used to";
+
+interface ReportProps {
+    /** Null until the first answer. */
+    tendencies: TendenciesResponse | null;
+    isChecking: boolean;
+    /** What to say in place of the numbers under the chart. */
+    note: ReactNode;
+}
+
+/** Laid out the same before, during and after the check, so that results arriving move nothing. */
+const Report = ({ tendencies, isChecking, note }: ReportProps) => {
+    const games = tendencies?.games ?? [];
+    const hasEnough = games.length >= MIN_GAMES;
+    const missing = MIN_GAMES - games.length;
+    // Held here so an open review stays open when newly checked games change the list of habits.
+    const [example, setExample] = useState<{ gameId: string; sequence: number } | null>(null);
+
     const recent = trendGames(games.length);
     const latest = games.slice(0, recent);
     const before = games.slice(recent);
     const canCompare = before.length >= recent;
-    const now = mistakesPerGame(latest);
-    const shown = games.slice(0, CHART_GAMES).reverse();
+    const now = hasEnough ? mistakesPerGame(latest) : 0;
+    const shown = hasEnough ? games.slice(0, CHART_GAMES).reverse() : [];
     const shownBefore = Math.max(0, shown.length - latest.length);
     const highest = Math.max(1, ...shown.map((game) => game.mistakes.length));
+    const habits = tendencies && hasEnough ? findHabits(tendencies) : [];
 
-    return (
-        <section className="space-y-4">
-            <h2 className="text-balance text-[22px] font-semibold leading-tight tracking-[-0.015em] sm:text-[28px]">
-                {canCompare
-                    ? describeTrend(now, mistakesPerGame(before))
-                    : now === 0
-                      ? "No clear mistakes so far"
-                      : `${now.toFixed(1)} mistakes a game so far`}
-            </h2>
-            <div
-                role="img"
-                aria-label={`Mistakes in your last ${shown.length} games, oldest first: ${shown.map((game) => game.mistakes.length).join(", ")}`}
-                className="flex h-24 items-end gap-1 border-b sm:h-36 sm:gap-2"
-            >
-                {shown.map((game, index) => (
-                    <span
-                        key={game.game_id}
-                        className={cn(
-                            "max-w-10 flex-1 rounded-t",
-                            canCompare && index < shownBefore ? "bg-muted-foreground/60" : "bg-low"
-                        )}
-                        style={{ height: `max(3px, ${(game.mistakes.length / highest) * 100}%)` }}
-                    />
-                ))}
-            </div>
-            <p className="!mt-2 flex flex-wrap justify-between gap-x-4 text-[15px]">
-                {canCompare ? (
-                    <>
-                        <span className="text-muted-foreground">
-                            {mistakesPerGame(before).toFixed(1)} a game before
-                        </span>
-                        <span className="font-semibold text-low">
-                            {now.toFixed(1)} in your last {recent}
-                        </span>
-                    </>
-                ) : (
-                    <span className="text-muted-foreground">
-                        Clear mistakes in each of your last {shown.length} games, newest on the right.
-                    </span>
-                )}
-            </p>
-        </section>
-    );
-};
+    const getHeadline = () => {
+        if (!hasEnough) {
+            if (isChecking) return "Checking your moves against the Expert";
+            return tendencies
+                ? `${missing} more ${missing === 1 ? "game" : "games"} to see your habits`
+                : "Your habits didn’t load";
+        }
+        if (canCompare) return describeTrend(now, mistakesPerGame(before));
+        return now === 0 ? "No clear mistakes so far" : `${now.toFixed(1)} mistakes a game so far`;
+    };
 
-const Findings = ({ tendencies, isPartial }: { tendencies: TendenciesResponse; isPartial: boolean }) => {
-    const { games } = tendencies;
-    // Held here so an open review stays open when newly checked games change the list of habits.
-    const [example, setExample] = useState<{ gameId: string; sequence: number } | null>(null);
-    if (games.length < MIN_GAMES) {
-        const missing = MIN_GAMES - games.length;
-        return (
-            <section className="space-y-1.5">
-                <h2 className="text-[22px] font-semibold leading-tight tracking-[-0.015em]">
-                    {missing} more {missing === 1 ? "game" : "games"} to see your habits
-                </h2>
-                <p className="text-muted-foreground">
-                    Every finished game is compared with how the Expert bot would play. Games from before reviews were
-                    added don’t count.
-                </p>
-            </section>
-        );
-    }
-
-    const habits = findHabits(tendencies);
-    const situations = tendencies.situations
-        .filter((situation) => situation.turns >= MIN_SITUATION_TURNS)
-        .map((situation) => ({ ...situation, sound: 1 - situation.mistakes / situation.turns }))
-        .sort((a, b) => b.sound - a.sound);
+    const getHabitsText = () => {
+        if (isChecking) return hasEnough ? "No repeated mistakes so far." : "This can take a few seconds.";
+        if (!tendencies) return "They show here once your games are checked.";
+        return hasEnough
+            ? "No mistake keeps coming back. Review single games to find the rest."
+            : "Every finished game is compared with how the Expert bot would play. Games from before reviews were added don’t count.";
+    };
 
     return (
         <>
-            <Trend games={games} />
+            <section className="space-y-4" aria-busy={isChecking}>
+                <Steady
+                    className="text-[22px] font-semibold leading-tight tracking-[-0.015em] sm:text-[28px]"
+                    others={[LONGEST_HEADLINE]}
+                >
+                    <h2>{getHeadline()}</h2>
+                </Steady>
+                <div
+                    role="img"
+                    aria-label={
+                        shown.length
+                            ? `Mistakes in your last ${shown.length} games, oldest first: ${shown.map((game) => game.mistakes.length).join(", ")}`
+                            : "No mistakes to show yet"
+                    }
+                    className="flex h-24 items-end gap-1 border-b sm:h-36 sm:gap-2"
+                >
+                    {shown.map((game, index) => (
+                        <span
+                            key={game.game_id}
+                            className={cn(
+                                "max-w-10 flex-1 rounded-t",
+                                canCompare && index < shownBefore ? "bg-muted-foreground/60" : "bg-low"
+                            )}
+                            style={{ height: `max(3px, ${(game.mistakes.length / highest) * 100}%)` }}
+                        />
+                    ))}
+                </div>
+                <div className="!mt-1 flex h-11 items-center justify-between gap-3 text-[15px] leading-5">
+                    {note ??
+                        (!hasEnough ? null : canCompare ? (
+                            <>
+                                <span className="text-muted-foreground">
+                                    {mistakesPerGame(before).toFixed(1)} a game before
+                                </span>
+                                <span className="font-semibold text-low">
+                                    {now.toFixed(1)} in your last {recent}
+                                </span>
+                            </>
+                        ) : (
+                            <span className="text-muted-foreground">
+                                Clear mistakes in each of your last {shown.length} games, newest on the right.
+                            </span>
+                        ))}
+                </div>
+            </section>
 
             <section className="rounded-[20px] bg-card px-4 pb-1 pt-3.5 sm:px-5">
                 <h2 className="text-[17px] font-semibold">What to work on</h2>
-                {habits.length === 0 ? (
-                    <p className="pb-3 pt-1 text-card-foreground/85">
-                        {isPartial
-                            ? "No repeated mistakes so far."
-                            : "No mistake keeps coming back. Review single games to find the rest."}
-                    </p>
-                ) : (
-                    <ol className="divide-y">
-                        {habits.map(({ tag, title, tip, found }) => (
-                            <li key={tag}>
-                                <button
-                                    type="button"
-                                    onClick={() => setExample(found[0])}
-                                    className="press flex w-full items-center gap-3 py-3 text-left"
-                                >
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block text-[17px] font-semibold">{title}</span>
-                                        <span className="mt-0.5 block text-[15px] leading-snug text-card-foreground/80">
-                                            {tip}
-                                        </span>
-                                    </span>
-                                    <span className="figures text-xl font-semibold text-low">
-                                        {found.length}×<span className="sr-only">, see an example</span>
-                                    </span>
-                                    <ChevronRight aria-hidden="true" className="h-5 w-5 flex-shrink-0 opacity-70" />
-                                </button>
-                            </li>
-                        ))}
-                    </ol>
-                )}
+                <Steady others={[TALLEST_LIST]}>
+                    {habits.length > 0 ? (
+                        <HabitList habits={habits} onPick={({ found }) => setExample(found[0])} />
+                    ) : (
+                        <p className="pb-3 pt-1 text-card-foreground/85">{getHabitsText()}</p>
+                    )}
+                </Steady>
             </section>
 
-            {situations.length > 0 && (
-                <section className="space-y-3 px-1">
-                    <h2 className="text-[17px] font-semibold">Choices without a clear mistake</h2>
-                    <dl className="space-y-3">
-                        {situations.map(({ situation, sound, turns: count }) => (
+            <section className="space-y-3 px-1">
+                <h2 className="text-[17px] font-semibold">Choices without a clear mistake</h2>
+                <dl className="space-y-3">
+                    {(Object.keys(SITUATIONS) as (keyof typeof SITUATIONS)[]).map((situation) => {
+                        const { turns = 0, mistakes = 0 } =
+                            tendencies?.situations.find((found) => found.situation === situation) ?? {};
+                        const sound = hasEnough && turns >= MIN_SITUATION_TURNS ? 1 - mistakes / turns : null;
+                        return (
                             <div key={situation} className="space-y-1.5">
                                 <div className="flex items-baseline justify-between gap-3 text-[15px]">
                                     <dt>{SITUATIONS[situation]}</dt>
                                     <dd className="tabular-nums">
-                                        {Math.round(sound * 100)}%{" "}
-                                        <span className="text-muted-foreground">of {count}</span>
+                                        {sound !== null && `${Math.round(sound * 100)}% `}
+                                        <span className="text-muted-foreground">
+                                            {sound !== null ? `of ${turns}` : isChecking ? "…" : "Too few yet"}
+                                        </span>
                                     </dd>
                                 </div>
                                 <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                                    <div className="h-full rounded-full bg-primary" style={{ width: `${sound * 100}%` }} />
+                                    <div className="h-full rounded-full bg-primary" style={{ width: `${(sound ?? 0) * 100}%` }} />
                                 </div>
                             </div>
-                        ))}
-                    </dl>
-                </section>
-            )}
+                        );
+                    })}
+                </dl>
+            </section>
 
             {example && (
                 <ReviewDialog
@@ -258,14 +295,20 @@ const Findings = ({ tendencies, isPartial }: { tendencies: TendenciesResponse; i
     );
 };
 
+interface TendenciesProps {
+    filter: ProfileStatsGameFilter;
+    /** The games are still loading, are ready to check, or came from this device. */
+    stage: "waiting" | "ready" | "offline";
+}
+
 /** Remount with a new key to check again. */
-const Tendencies = ({ filter }: { filter: ProfileStatsGameFilter }) => {
+const Tendencies = ({ filter, stage }: TendenciesProps) => {
     const [tendencies, setTendencies] = useState<TendenciesResponse | null>(null);
     const [status, setStatus] = useState<"checking" | "done" | "failed">("checking");
     const isChecking = status === "checking";
 
     useEffect(() => {
-        if (!isChecking) {
+        if (!isChecking || stage !== "ready") {
             return;
         }
         let cancelled = false;
@@ -292,33 +335,32 @@ const Tendencies = ({ filter }: { filter: ProfileStatsGameFilter }) => {
         return () => {
             cancelled = true;
         };
-    }, [filter, isChecking]);
+    }, [filter, isChecking, stage]);
 
     const covered = tendencies?.games.length ?? 0;
     const progress = `${covered} of ${tendencies?.games_to_check} games`;
 
-    return (
-        <>
-            {isChecking && (
-                <p className="text-muted-foreground" role="status">
-                    {tendencies
-                        ? `Checked ${progress} so far. Still going…`
-                        : "Checking your moves against the Expert. This can take a few seconds…"}
-                </p>
-            )}
-            {status === "failed" && (
-                <div className="flex flex-wrap items-center gap-3">
-                    <p>{tendencies ? `Only ${progress} could be checked.` : "Your habits didn’t load."}</p>
+    const getNote = () => {
+        if (stage === "offline") {
+            return <span className="text-muted-foreground">No connection. Your games are from last time.</span>;
+        }
+        if (status === "failed") {
+            return (
+                <>
+                    <span>{tendencies ? `Only ${progress} could be checked.` : "The check didn’t finish."}</span>
                     <Button variant="outline" className="h-11" onClick={() => setStatus("checking")}>
                         Try again
                     </Button>
-                </div>
-            )}
-            {tendencies && (status === "done" || covered >= MIN_GAMES) && (
-                <Findings tendencies={tendencies} isPartial={status !== "done"} />
-            )}
-        </>
-    );
+                </>
+            );
+        }
+        if (isChecking && tendencies) {
+            return <span className="text-muted-foreground">Checked {progress} so far…</span>;
+        }
+        return null;
+    };
+
+    return <Report tendencies={tendencies} isChecking={isChecking && stage !== "offline"} note={getNote()} />;
 };
 
 export default Tendencies;
