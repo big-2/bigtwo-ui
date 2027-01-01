@@ -83,7 +83,8 @@ The Easy bot is a copy of `src/bot/basic_strategy.rs` in `bigtwo-svc`. No test c
 ## Building the apps
 
 `npm run sync:native` builds the site and copies it into `ios/` and `android/`. It needs `VITE_API_URL` and
-`VITE_WS_URL`, like any production build. Then open the project with `npx cap open ios` or `npx cap open android`.
+`VITE_WS_URL` and stops unless both are secure addresses, because a wrong address in a released app can only be
+fixed by a store update. For a local server, run `npm run build && npx cap sync` instead. Then open the project with `npx cap open ios` or `npx cap open android`.
 The app icons and splash screens are the wordmark from `components/Brand.tsx` on the jade table colour.
 
 ## Not included yet
@@ -104,4 +105,5 @@ The app icons and splash screens are the wordmark from `components/Brand.tsx` on
    built and opened on a simulator, and the Android app has not been built. Check there too that the session
    survives clearing the web view's storage.
 4. Confirm the app id (`app.big2`). It cannot change after the first release.
-5. Developer accounts, signing, privacy policy, store listing and screenshots.
+5. Developer accounts, signing, store listing and screenshots. The privacy policy is at `/privacy`, and
+   `ios/App/App/PrivacyInfo.xcprivacy` declares the same to Apple. Change both when what we store changes.
