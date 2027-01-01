@@ -284,7 +284,7 @@ export const getTurnReview = async (gameId: string, sequence: number): Promise<T
     return response.data;
 };
 
-/** Slow: takes several seconds when the games have not been checked lately. */
+/** Slow, and may cover only some of the games: ask again until `games_to_check` is reached. */
 export const getMyTendencies = async (filter: ProfileStatsGameFilter = "all"): Promise<TendenciesResponse> => {
     const response = await axios.get<TendenciesResponse>(`${API_URL}/player/me/tendencies`, { params: { filter } });
     return response.data;
