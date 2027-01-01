@@ -107,8 +107,7 @@ const MyStatsPage: React.FC = () => {
             cacheStats(userUuid, selectedFilter, { stats: statsResponse, recentGames: recentGamesResponse });
         } catch (error) {
             console.error("Failed to load profile page:", error);
-            // No reply at all means no connection to the server.
-            const cached = axios.isAxiosError(error) && !error.response ? cachedStats(userUuid, selectedFilter) : null;
+            const cached = cachedStats(userUuid, selectedFilter);
             setStats(cached?.stats ?? null);
             setRecentGames(cached?.recentGames ?? null);
             setIsFromCache(cached !== null);
@@ -307,51 +306,55 @@ const MyStatsPage: React.FC = () => {
                                 Viewing {getFilterLabel(selectedFilter).toLowerCase()} stats.
                             </p>
                         </div>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                            <StatCard
-                                label="Games Played"
-                                value={formatNumber(stats?.summary.games_played ?? 0)}
-                            />
-                            <StatCard label="Wins" value={formatNumber(stats?.summary.wins ?? 0)} />
-                            <StatCard
-                                label="Win Rate"
-                                value={formatPercent(stats?.summary.win_rate ?? 0)}
-                            />
-                            <StatCard
-                                label="Current Streak"
-                                value={formatNumber(stats?.summary.current_win_streak ?? 0)}
-                            />
-                            <StatCard
-                                label="Best Streak"
-                                value={formatNumber(stats?.summary.best_win_streak ?? 0)}
-                            />
-                        </div>
-                        {(recentGames?.games.length ?? 0) > 0 && !isFromCache && (
-                            <Tendencies key={`${selectedFilter}:${detailRefreshKey}`} filter={selectedFilter} />
+                        {isFromCache && (
+                            <p role="status" className="text-sm text-muted-foreground">
+                                Could not reach the server. Showing your stats from last time.
+                            </p>
                         )}
-                        <PlayMixCard
-                            passes={stats?.play_style.total_passes ?? 0}
-                            singles={stats?.play_style.total_single_plays ?? 0}
-                            pairs={stats?.play_style.total_pair_plays ?? 0}
-                            triples={stats?.play_style.total_triple_plays ?? 0}
-                            fiveCardHands={stats?.play_style.total_five_card_plays ?? 0}
-                            filterLabel={getFilterLabel(selectedFilter)}
-                        />
+
+                        {pageError && (
+                            <Alert variant="destructive">
+                                <AlertTitle>Could not load your profile</AlertTitle>
+                                <AlertDescription>{pageError}</AlertDescription>
+                            </Alert>
+                        )}
+
+                        {stats && (
+                            <>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                                    <StatCard
+                                        label="Games Played"
+                                        value={formatNumber(stats.summary.games_played)}
+                                    />
+                                    <StatCard label="Wins" value={formatNumber(stats.summary.wins)} />
+                                    <StatCard
+                                        label="Win Rate"
+                                        value={formatPercent(stats.summary.win_rate)}
+                                    />
+                                    <StatCard
+                                        label="Current Streak"
+                                        value={formatNumber(stats.summary.current_win_streak)}
+                                    />
+                                    <StatCard
+                                        label="Best Streak"
+                                        value={formatNumber(stats.summary.best_win_streak)}
+                                    />
+                                </div>
+                                {(recentGames?.games.length ?? 0) > 0 && !isFromCache && (
+                                    <Tendencies key={`${selectedFilter}:${detailRefreshKey}`} filter={selectedFilter} />
+                                )}
+                                <PlayMixCard
+                                    passes={stats.play_style.total_passes}
+                                    singles={stats.play_style.total_single_plays}
+                                    pairs={stats.play_style.total_pair_plays}
+                                    triples={stats.play_style.total_triple_plays}
+                                    fiveCardHands={stats.play_style.total_five_card_plays}
+                                    filterLabel={getFilterLabel(selectedFilter)}
+                                />
+                            </>
+                        )}
                     </div>
                 </section>
-
-                {isFromCache && (
-                    <p role="status" className="text-sm text-muted-foreground">
-                        No connection. Showing your stats from last time.
-                    </p>
-                )}
-
-                {pageError && (
-                    <Alert variant="destructive">
-                        <AlertTitle>Could not load your profile</AlertTitle>
-                        <AlertDescription>{pageError}</AlertDescription>
-                    </Alert>
-                )}
 
                 {!hasHistory && !pageError && (
                     <Card>
@@ -370,193 +373,195 @@ const MyStatsPage: React.FC = () => {
                     </Card>
                 )}
 
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-                    <section>
-                        <Card className="h-full">
-                            <CardHeader>
-                                <CardTitle>Recent Match History</CardTitle>
-                                <CardDescription>{recentHistoryDescription}</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                {!recentGames || recentGames.games.length === 0 ? (
-                                    <div className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-                                        No recent completed matches yet.
-                                    </div>
-                                ) : (
-                                    <div className="space-y-3">
-                                        {recentGames.games.map((game) => (
-                                            <button
-                                                key={game.game_id}
-                                                type="button"
-                                                onClick={() => handleSelectGame(game.game_id)}
-                                                className={`w-full rounded-xl border border-border/70 p-4 text-left transition-all duration-200 ${
-                                                    selectedGameId === game.game_id
-                                                        ? "border-primary/60 bg-primary/10 shadow-sm"
-                                                        : "bg-background/35 hover:bg-accent/70"
-                                                }`}
-                                            >
-                                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-2">
-                                                        <Badge
-                                                            variant={
-                                                                game.winner_uuid === userUuid
-                                                                    ? "default"
-                                                                    : "secondary"
-                                                            }
-                                                        >
-                                                            {game.winner_uuid === userUuid
-                                                                ? "Win"
-                                                                : "Loss"}
-                                                        </Badge>
-                                                        {game.had_bots && (
-                                                            <Badge variant="outline">
-                                                                <Bot className="h-3.5 w-3.5" />
-                                                                Bots
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {formatDateTime(game.completed_at)}
-                                                    </span>
-                                                </div>
-                                                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                                    <SummaryDatum
-                                                        label="Score"
-                                                        value={formatSignedNumber(
-                                                            game.final_score
-                                                        )}
-                                                    />
-                                                    <SummaryDatum
-                                                        label="Cards Left"
-                                                        value={formatNumber(
-                                                            game.cards_remaining
-                                                        )}
-                                                    />
-                                                    <SummaryDatum
-                                                        label="Opponents"
-                                                        value={formatOpponentList(
-                                                            game.opponents,
-                                                            userUuid
-                                                        )}
-                                                    />
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </section>
-
-                    <section>
-                        <Card className="h-full">
-                            <CardHeader>
-                                <CardTitle>Match Detail</CardTitle>
-                                <CardDescription>
-                                    Summary for a completed game from your recent history.
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
-                                {selectedGameSummary && (
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Badge
-                                            variant={
-                                                selectedGameSummary.winner_uuid === userUuid
-                                                    ? "default"
-                                                    : "secondary"
-                                            }
-                                        >
-                                            {selectedGameSummary.winner_uuid === userUuid
-                                                ? "You won"
-                                                : "You lost"}
-                                        </Badge>
-                                        <span className="text-sm text-muted-foreground">
-                                            {formatDateTime(selectedGameSummary.completed_at)}
-                                        </span>
-                                    </div>
-                                )}
-
-                                {isDetailLoading && (
-                                    <div className="rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground">
-                                        Loading match detail...
-                                    </div>
-                                )}
-
-                                {!isDetailLoading && detailError && (
-                                    <Alert variant="destructive">
-                                        <AlertTitle>Could not load this match</AlertTitle>
-                                        <AlertDescription>{detailError}</AlertDescription>
-                                    </Alert>
-                                )}
-
-                                {!isDetailLoading && !detailError && !selectedGame && (
-                                    <div className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-                                        Select a match to inspect the result and player breakdown.
-                                    </div>
-                                )}
-
-                                {!isDetailLoading && !detailError && selectedGame && (
-                                    <>
-                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                            <SummaryDatum
-                                                label="Room"
-                                                value={selectedGame.room_id === "offline" ? "Offline" : selectedGame.room_id}
-                                            />
-                                            <SummaryDatum
-                                                label="Game Number"
-                                                value={formatNumber(selectedGame.game_number)}
-                                            />
-                                            <SummaryDatum
-                                                label="Winner"
-                                                value={formatPlayerLabel(
-                                                    selectedGame.players.find(
-                                                        (player) =>
-                                                            player.player_uuid ===
-                                                            selectedGame.winner_uuid
-                                                    )?.display_name ?? null,
-                                                    selectedGame.winner_uuid,
-                                                    userUuid
-                                                )}
-                                            />
-                                            <SummaryDatum
-                                                label="Duration"
-                                                value={
-                                                    // Offline games do not record when they started.
-                                                    selectedGame.room_id === "offline"
-                                                        ? "Not recorded"
-                                                        : formatDuration(
-                                                              selectedGame.started_at,
-                                                              selectedGame.completed_at
-                                                          )
-                                                }
-                                            />
+                {recentGames && (
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                        <section>
+                            <Card className="h-full">
+                                <CardHeader>
+                                    <CardTitle>Recent Match History</CardTitle>
+                                    <CardDescription>{recentHistoryDescription}</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    {!recentGames || recentGames.games.length === 0 ? (
+                                        <div className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+                                            No recent completed matches yet.
                                         </div>
-
-                                        <GameReviewButton
-                                            key={selectedGame.game_id}
-                                            gameId={selectedGame.game_id}
-                                        />
-
+                                    ) : (
                                         <div className="space-y-3">
-                                            <h3 className="text-sm font-medium text-muted-foreground">
-                                                Players
-                                            </h3>
-                                            <div className="space-y-2">
-                                                {selectedGame.players.map((player) => (
-                                                    <PlayerDetailRow
-                                                        key={player.player_uuid}
-                                                        player={player}
-                                                        currentUserUuid={userUuid}
-                                                    />
-                                                ))}
-                                            </div>
+                                            {recentGames.games.map((game) => (
+                                                <button
+                                                    key={game.game_id}
+                                                    type="button"
+                                                    onClick={() => handleSelectGame(game.game_id)}
+                                                    className={`w-full rounded-xl border border-border/70 p-4 text-left transition-all duration-200 ${
+                                                        selectedGameId === game.game_id
+                                                            ? "border-primary/60 bg-primary/10 shadow-sm"
+                                                            : "bg-background/35 hover:bg-accent/70"
+                                                    }`}
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <Badge
+                                                                variant={
+                                                                    game.winner_uuid === userUuid
+                                                                        ? "default"
+                                                                        : "secondary"
+                                                                }
+                                                            >
+                                                                {game.winner_uuid === userUuid
+                                                                    ? "Win"
+                                                                    : "Loss"}
+                                                            </Badge>
+                                                            {game.had_bots && (
+                                                                <Badge variant="outline">
+                                                                    <Bot className="h-3.5 w-3.5" />
+                                                                    Bots
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                        <span className="text-xs text-muted-foreground">
+                                                            {formatDateTime(game.completed_at)}
+                                                        </span>
+                                                    </div>
+                                                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                                        <SummaryDatum
+                                                            label="Score"
+                                                            value={formatSignedNumber(
+                                                                game.final_score
+                                                            )}
+                                                        />
+                                                        <SummaryDatum
+                                                            label="Cards Left"
+                                                            value={formatNumber(
+                                                                game.cards_remaining
+                                                            )}
+                                                        />
+                                                        <SummaryDatum
+                                                            label="Opponents"
+                                                            value={formatOpponentList(
+                                                                game.opponents,
+                                                                userUuid
+                                                            )}
+                                                        />
+                                                    </div>
+                                                </button>
+                                            ))}
                                         </div>
-                                    </>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </section>
-                </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        </section>
+
+                        <section>
+                            <Card className="h-full">
+                                <CardHeader>
+                                    <CardTitle>Match Detail</CardTitle>
+                                    <CardDescription>
+                                        Summary for a completed game from your recent history.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    {selectedGameSummary && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Badge
+                                                variant={
+                                                    selectedGameSummary.winner_uuid === userUuid
+                                                        ? "default"
+                                                        : "secondary"
+                                                }
+                                            >
+                                                {selectedGameSummary.winner_uuid === userUuid
+                                                    ? "You won"
+                                                    : "You lost"}
+                                            </Badge>
+                                            <span className="text-sm text-muted-foreground">
+                                                {formatDateTime(selectedGameSummary.completed_at)}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {isDetailLoading && (
+                                        <div className="rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground">
+                                            Loading match detail...
+                                        </div>
+                                    )}
+
+                                    {!isDetailLoading && detailError && (
+                                        <Alert variant="destructive">
+                                            <AlertTitle>Could not load this match</AlertTitle>
+                                            <AlertDescription>{detailError}</AlertDescription>
+                                        </Alert>
+                                    )}
+
+                                    {!isDetailLoading && !detailError && !selectedGame && (
+                                        <div className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+                                            Select a match to inspect the result and player breakdown.
+                                        </div>
+                                    )}
+
+                                    {!isDetailLoading && !detailError && selectedGame && (
+                                        <>
+                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                                <SummaryDatum
+                                                    label="Room"
+                                                    value={selectedGame.room_id === "offline" ? "Offline" : selectedGame.room_id}
+                                                />
+                                                <SummaryDatum
+                                                    label="Game Number"
+                                                    value={formatNumber(selectedGame.game_number)}
+                                                />
+                                                <SummaryDatum
+                                                    label="Winner"
+                                                    value={formatPlayerLabel(
+                                                        selectedGame.players.find(
+                                                            (player) =>
+                                                                player.player_uuid ===
+                                                                selectedGame.winner_uuid
+                                                        )?.display_name ?? null,
+                                                        selectedGame.winner_uuid,
+                                                        userUuid
+                                                    )}
+                                                />
+                                                <SummaryDatum
+                                                    label="Duration"
+                                                    value={
+                                                        // Offline games do not record when they started.
+                                                        selectedGame.room_id === "offline"
+                                                            ? "Not recorded"
+                                                            : formatDuration(
+                                                                  selectedGame.started_at,
+                                                                  selectedGame.completed_at
+                                                              )
+                                                    }
+                                                />
+                                            </div>
+
+                                            <GameReviewButton
+                                                key={selectedGame.game_id}
+                                                gameId={selectedGame.game_id}
+                                            />
+
+                                            <div className="space-y-3">
+                                                <h3 className="text-sm font-medium text-muted-foreground">
+                                                    Players
+                                                </h3>
+                                                <div className="space-y-2">
+                                                    {selectedGame.players.map((player) => (
+                                                        <PlayerDetailRow
+                                                            key={player.player_uuid}
+                                                            player={player}
+                                                            currentUserUuid={userUuid}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        </section>
+                    </div>
+                )}
             </div>
         </>
     );
