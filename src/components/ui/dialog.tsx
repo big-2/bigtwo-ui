@@ -15,7 +15,11 @@ interface ContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimi
     hideCloseButton?: boolean
 }
 
-/** A titled panel. The caller positions it with `className`. */
+/**
+ * A titled panel. The caller positions it with `className`.
+ *
+ * It closes without an animation: Radix ignores taps on the whole page until one ends.
+ */
 const DialogContent = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Content>,
     ContentProps
@@ -23,7 +27,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
             className={cn(
-                "fixed inset-0 z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+                "fixed inset-0 z-50 data-[state=open]:animate-in data-[state=open]:fade-in-0",
                 !isClear && "bg-black/50"
             )}
         />
@@ -31,7 +35,7 @@ const DialogContent = React.forwardRef<
             ref={ref}
             aria-describedby={undefined}
             className={cn(
-                "fixed z-50 flex flex-col rounded-2xl bg-card p-4 text-card-foreground shadow-[0_0_0_1px_hsl(var(--border))] duration-200 focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 sm:p-5",
+                "fixed z-50 flex flex-col rounded-2xl bg-card p-4 text-card-foreground shadow-[0_0_0_1px_hsl(var(--border))] duration-200 focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:p-5",
                 className
             )}
             {...props}

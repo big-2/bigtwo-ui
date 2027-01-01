@@ -23,7 +23,7 @@ const RoomHeader = ({ backLabel, onBack, connectionState, notice }: RoomHeaderPr
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
     return (
-        <header className="relative z-10 flex h-[52px] flex-shrink-0 items-center gap-2 px-1 sm:px-3">
+        <header className="relative z-10 mt-[var(--safe-top)] flex h-[52px] flex-shrink-0 items-center gap-2 px-1 sm:px-3">
             <button type="button" aria-label={backLabel} title={backLabel} onClick={onBack} className={BUTTON}>
                 <ArrowLeft className="h-[22px] w-[22px]" />
             </button>

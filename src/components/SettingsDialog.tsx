@@ -1,5 +1,6 @@
 import { GameSpeed, HandLayout, TableColour, useSettings } from "../contexts/SettingsContext";
 import { cn } from "../lib/utils";
+import AccountSettings from "./AccountSettings";
 import { Dialog, DialogContent } from "./ui/dialog";
 
 const SPEEDS: Array<{ value: GameSpeed; label: string }> = [
@@ -180,6 +181,8 @@ const SettingsDialog = ({ open, onOpenChange }: SettingsDialogProps) => {
                         ))}
                     </dl>
                 </details>
+
+                <AccountSettings onLeave={() => onOpenChange(false)} />
             </DialogContent>
         </Dialog>
     );

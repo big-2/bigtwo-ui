@@ -21,8 +21,11 @@ interface HandProps {
 
 const MOVE_THRESHOLD = 8;
 const FLICK_DISTANCE = 44;
+/** A finger often slips this far during a tap. */
+const TAP_SLIP = 20;
 
 interface Gesture {
+    pointerId: number;
     card: string;
     startX: number;
     startY: number;
@@ -30,6 +33,7 @@ interface Gesture {
     /** Slide: whether the cards passed over are being picked or dropped. */
     isPicking: boolean;
     lastIndex: number;
+    hasMovedCards: boolean;
     grabX: number;
     grabY: number;
 }
@@ -88,19 +92,22 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
 
     const handlePointerDown = (event: React.PointerEvent) => {
         const card = (event.target as HTMLElement).closest<HTMLElement>("[data-hand-card]")?.dataset.handCard;
-        if (!card || event.button !== 0 || gesture.current) {
+        // Another finger is ignored. A new first finger means the end of the last touch never arrived.
+        if (!card || event.button !== 0 || (gesture.current && !event.isPrimary)) {
             return;
         }
         const point = pointIn(event);
         const index = cards.indexOf(card);
         const slot = slotOf(index);
         gesture.current = {
+            pointerId: event.pointerId,
             card,
             startX: point.x,
             startY: point.y,
             kind: "tap",
             isPicking: !selected.includes(card),
             lastIndex: index,
+            hasMovedCards: false,
             grabX: point.x - slot.x,
             grabY: point.y - slot.y,
         };
@@ -109,7 +116,7 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
 
     const handlePointerMove = (event: React.PointerEvent) => {
         const current = gesture.current;
-        if (!current) {
+        if (current?.pointerId !== event.pointerId) {
             return;
         }
         const { x, y } = pointIn(event);
@@ -147,6 +154,7 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
             if (cards[index] !== current.card) {
                 const next = cards.filter((card) => card !== current.card);
                 next.splice(index, 0, current.card);
+                current.hasMovedCards = true;
                 onReorder(next);
             }
         }
@@ -154,14 +162,22 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
 
     const handlePointerUp = (event: React.PointerEvent) => {
         const current = gesture.current;
-        gesture.current = null;
-        setDragged(null);
-        if (!current || event.type === "pointercancel") {
+        if (current?.pointerId !== event.pointerId) {
             return;
         }
-        if (current.kind === "tap") {
+        gesture.current = null;
+        setDragged(null);
+        if (event.type === "pointercancel") {
+            return;
+        }
+        const { x, y } = pointIn(event);
+        const isSlippedTap =
+            (current.kind === "drag" || current.kind === "flick") &&
+            !current.hasMovedCards &&
+            Math.hypot(x - current.startX, y - current.startY) < TAP_SLIP;
+        if (current.kind === "tap" || isSlippedTap) {
             toggle(current.card);
-        } else if (current.kind === "flick" && current.startY - pointIn(event).y > FLICK_DISTANCE) {
+        } else if (current.kind === "flick" && current.startY - y > FLICK_DISTANCE) {
             onFlick();
         }
     };

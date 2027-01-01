@@ -1,3 +1,4 @@
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { isCardFlightAnimationEnabled } from "../utils/config";
 
@@ -62,6 +63,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     useEffect(() => {
         document.documentElement.dataset.table = settings.table;
+        // In the apps the status bar text has to stand out from the table. Porcelain is the light one.
+        if (Capacitor.isNativePlatform()) {
+            const style = settings.table === "porcelain" ? SystemBarsStyle.Light : SystemBarsStyle.Dark;
+            void SystemBars.setStyle({ style });
+        }
         try {
             localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
         } catch {

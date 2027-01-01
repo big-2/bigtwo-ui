@@ -6,6 +6,10 @@
 
 /* Table colours. The whole site follows the player's table setting. */
 @layer base {
+  :root {
+    /* The status bar or notch in the apps. Capacitor sets the first where Android's env() is wrong. */
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  }
   :root,
   :root[data-table="jade"] {
     color-scheme: dark;
@@ -108,6 +112,12 @@
     @apply bg-background font-sans text-foreground antialiased;
     min-height: 100dvh;
     -webkit-tap-highlight-color: transparent;
+  }
+  /* No waiting for a double tap, which can lose the first of two quick taps. Pinch zoom stays. */
+  body,
+  a,
+  button {
+    touch-action: manipulation;
   }
   :focus-visible {
     outline: 3px solid hsl(var(--ring));

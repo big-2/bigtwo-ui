@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext";
 import { GameStart, useGame } from "../hooks/useGame";
@@ -7,7 +7,7 @@ import { usePostGameFeedback } from "../hooks/usePostGameFeedback";
 import { useTableMotion } from "../hooks/useTableMotion";
 import { useViewport } from "../hooks/useViewport";
 import { cn } from "../lib/utils";
-import { ConnectionState, ReconnectingWebSocket } from "../services/websocket-reconnect";
+import { ConnectionState, type GameSocket } from "../services/websocket-reconnect";
 import { FeedbackBotDifficulty } from "../types.feedback";
 import { beats, cardName, readHand, sortByRank, sortBySuit, suggestHands, withArticle } from "../utils/bigTwoHands";
 import { getTableSizes, TableSizes } from "../utils/tableSizes";
@@ -22,7 +22,7 @@ import { CENTERED_DIALOG, Dialog, DialogClose, DialogContent } from "./ui/dialog
 interface GameScreenProps {
     uuid: string;
     roomId: string;
-    socket: ReconnectingWebSocket | null;
+    socket: GameSocket | null;
     initialGame: GameStart;
     mapping: Record<string, string>;
     avatars: Record<string, string>;
@@ -32,6 +32,11 @@ interface GameScreenProps {
     notice: string | null;
     onReturnToLobby: () => void;
     onExit: () => void;
+    /**
+     * Set for a game against bots on this device. `onReturnToLobby` then starts another game,
+     * and `onExit` goes back to the list of games.
+     */
+    local?: { review: (dialog: { open: boolean; onOpenChange: (open: boolean) => void }) => ReactNode };
 }
 
 const LOW_CARD_COUNT = 4;
@@ -129,6 +134,7 @@ const GameScreen = ({
     notice,
     onReturnToLobby,
     onExit,
+    local,
 }: GameScreenProps) => {
     const { settings, speedRate } = useSettings();
     const viewport = useViewport();
@@ -248,7 +254,7 @@ const GameScreen = ({
 
     const firstBotDifficulty = [...botUuids].map((bot) => botDifficultyByUuid[bot]).find(Boolean);
     const feedback = usePostGameFeedback({
-        active: isOver,
+        active: isOver && !local,
         roomId,
         won: winner === uuid,
         botDifficulty: firstBotDifficulty,
@@ -392,7 +398,7 @@ const GameScreen = ({
                         onClick={onReturnToLobby}
                         className={cn(actionButton, "flex-1 border-primary bg-primary text-primary-foreground")}
                     >
-                        Back to room
+                        {local ? "Play again" : "Back to room"}
                     </button>
                 </>
             ) : (
@@ -456,8 +462,8 @@ const GameScreen = ({
             <h1 className="sr-only">Big Two game</h1>
             <div className={sizes.isWide ? "-mx-6" : "-mx-4"}>
                 <RoomHeader
-                    backLabel={isOver ? "Back to room" : "Leave game"}
-                    onBack={isOver ? onReturnToLobby : () => setIsLeaving(true)}
+                    backLabel={isOver ? (local ? "Back to your games" : "Back to room") : "Leave game"}
+                    onBack={isOver ? (local ? onExit : onReturnToLobby) : () => setIsLeaving(true)}
                     connectionState={connectionState}
                     notice={notice}
                 />
@@ -518,7 +524,7 @@ const GameScreen = ({
             </main>
 
             <section aria-label="Your hand" className="flex flex-shrink-0 flex-col gap-2 md:gap-3">
-                {isOver && <PostGameFeedback feedback={feedback} />}
+                {isOver && !local && <PostGameFeedback feedback={feedback} />}
                 {sizes.isInline ? (
                     <div className="flex items-center gap-4">
                         {status}
@@ -554,17 +560,23 @@ const GameScreen = ({
                 />
             </section>
 
-            <LatestGameReviewDialog
-                roomId={roomId}
-                winner={winner}
-                open={isReviewing}
-                onOpenChange={setIsReviewing}
-            />
+            {local ? (
+                local.review({ open: isReviewing, onOpenChange: setIsReviewing })
+            ) : (
+                <LatestGameReviewDialog
+                    roomId={roomId}
+                    winner={winner}
+                    open={isReviewing}
+                    onOpenChange={setIsReviewing}
+                />
+            )}
 
             <Dialog open={isLeaving} onOpenChange={setIsLeaving}>
                 <DialogContent title="Leave the game?" className={cn(CENTERED_DIALOG, "gap-4")}>
                     <p className="text-muted-foreground">
-                        Your seat is kept, and the game waits on your turn. You can rejoin from the home page.
+                        {local
+                            ? "The game is saved on this device. You can resume it later."
+                            : "Your seat is kept, and the game waits on your turn. You can rejoin from the home page."}
                     </p>
                     <div className="flex gap-2">
                         <DialogClose className="press h-12 flex-1 rounded-xl border-[1.5px] font-medium">Stay</DialogClose>

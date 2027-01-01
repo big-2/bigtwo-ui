@@ -1,7 +1,7 @@
 import axios from "axios";
 import { components } from "../types";
 import { getNormalizedApiUrl } from "../utils/config";
-import { clearSession } from "./session";
+import { clearSession, getSessionId } from "./session";
 import { RoomStats } from "../types.stats";
 import {
     CompletedGameDetailResponse,
@@ -14,6 +14,11 @@ import {
 } from "../types.profile";
 
 const API_URL = getNormalizedApiUrl();
+
+// A connection that hangs has to fail, so that the app can say so.
+axios.defaults.timeout = 15_000;
+/** For answers the server plays out games to find. */
+const SLOW = { timeout: 60_000 };
 
 export type RoomResponse = components["schemas"]["RoomResponse"];
 
@@ -36,10 +41,11 @@ axios.interceptors.request.use((config) => {
 axios.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
+        // A refusal of an earlier session, such as one replaced by linking, changes nothing.
+        const sent = error.config?.headers?.Authorization;
+        if (error.response?.status === 401 && sent === `Bearer ${getSessionId()}`) {
             console.log('JWT token expired or invalid, clearing session');
-            clearSession();
-            window.location.reload();
+            void clearSession().then(() => window.location.reload());
         }
         return Promise.reject(error);
     }
@@ -266,7 +272,7 @@ export const getCompletedGame = async (
 /** Null when the game can never be reviewed, such as games from before hands were saved. */
 export const getGameReview = async (gameId: string): Promise<GameReviewResponse | null> => {
     try {
-        const response = await axios.get<GameReviewResponse>(`${API_URL}/games/${gameId}/review`);
+        const response = await axios.get<GameReviewResponse>(`${API_URL}/games/${gameId}/review`, SLOW);
         return response.data;
     } catch (error) {
         if (axios.isAxiosError(error) && error.response?.status === 409) {
@@ -279,12 +285,29 @@ export const getGameReview = async (gameId: string): Promise<GameReviewResponse 
 
 /** Win chances for one turn. Slow: the moves are played out hundreds of times. */
 export const getTurnReview = async (gameId: string, sequence: number): Promise<TurnReviewResponse> => {
-    const response = await axios.get<TurnReviewResponse>(`${API_URL}/games/${gameId}/review/${sequence}`);
+    const response = await axios.get<TurnReviewResponse>(`${API_URL}/games/${gameId}/review/${sequence}`, SLOW);
     return response.data;
 };
 
 /** Slow, and may cover only some of the games: ask again until `games_to_check` is reached. */
 export const getMyTendencies = async (filter: ProfileStatsGameFilter = "all"): Promise<TendenciesResponse> => {
-    const response = await axios.get<TendenciesResponse>(`${API_URL}/player/me/tendencies`, { params: { filter } });
+    const response = await axios.get<TendenciesResponse>(`${API_URL}/player/me/tendencies`, {
+        params: { filter },
+        ...SLOW,
+    });
     return response.data;
+};
+
+export const createLinkCode = async (): Promise<{ code: string; expires_in: number }> => {
+    const response = await axios.post(`${API_URL}/session/link-code`);
+    return response.data;
+};
+
+export const linkSession = async (code: string): Promise<{ session_id: string; avatar: string | null }> => {
+    const response = await axios.post(`${API_URL}/session/link`, { code });
+    return response.data;
+};
+
+export const deletePlayer = async (): Promise<void> => {
+    await axios.delete(`${API_URL}/player/me`);
 };

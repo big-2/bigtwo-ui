@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { createRoom, getCurrentRoom, getRooms, leaveRoom, RoomResponse } from "../services/api";
 import { useSessionContext } from "../contexts/SessionContext";
+import { useOnline } from "../hooks/useOnline";
 import { BOT_SEAL_ID } from "../data/seals";
 import { cn } from "../lib/utils";
 import AboutBigTwo from "./AboutBigTwo";
@@ -45,12 +46,16 @@ const TileCards = () => (
 
 const Home: React.FC = () => {
     const navigate = useNavigate();
-    const { username, userUuid, avatar } = useSessionContext();
+    const { username, userUuid, avatar, createNewSession } = useSessionContext();
     const [rooms, setRooms] = useState<RoomListItem[] | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isPickingSeal, setIsPickingSeal] = useState(false);
     const [isPickingBots, setIsPickingBots] = useState(false);
+
+    const isOnline = useOnline();
+    // No session means the server could not be reached.
+    const isCutOff = !isOnline || !userUuid;
 
     const fetchRooms = useCallback(async () => {
         const [availableRooms, currentRoom] = await Promise.all([getRooms(), getCurrentRoom()]);
@@ -67,8 +72,10 @@ const Home: React.FC = () => {
     }, []);
 
     useEffect(() => {
-        void fetchRooms();
-    }, [fetchRooms]);
+        if (!isCutOff) {
+            void fetchRooms();
+        }
+    }, [fetchRooms, isCutOff]);
 
     const handleCreateRoom = async (state?: RoomLocationState) => {
         setIsBusy(true);
@@ -159,7 +166,7 @@ const Home: React.FC = () => {
                     <Seal playerUuid={userUuid} avatar={avatar} size={88} className="h-[60px] w-[60px] sm:h-[88px] sm:w-[88px]" />
                     <span className="min-w-0">
                         <span className="block break-words text-[26px] font-medium leading-tight tracking-[-0.02em] sm:text-[34px]">
-                            {username}
+                            {username || "Guest"}
                         </span>
                         <span className="mt-0.5 block text-[15px] text-muted-foreground underline underline-offset-[3px]">
                             Change seal
@@ -171,7 +178,8 @@ const Home: React.FC = () => {
                     <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-4">
                         <button
                             type="button"
-                            disabled={isBusy}
+                            disabled={isBusy || isCutOff}
+                            aria-describedby={isCutOff ? "friends-offline" : undefined}
                             onClick={() => handleCreateRoom()}
                             className={cn(TILE, "bg-[#c5321f] text-[#fdf8ec]")}
                         >
@@ -185,7 +193,7 @@ const Home: React.FC = () => {
                         <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => setIsPickingBots(true)}
+                            onClick={() => (isCutOff ? navigate("/offline") : setIsPickingBots(true))}
                             className={cn(TILE, "bg-[#e2a72b] text-[#3b1d08]")}
                         >
                             <span className={TILE_LABEL}>
@@ -200,6 +208,18 @@ const Home: React.FC = () => {
                             />
                         </button>
                     </div>
+                    {isCutOff ? (
+                        <p id="friends-offline" className="mt-3 text-muted-foreground">
+                            Playing with friends needs a connection.
+                        </p>
+                    ) : (
+                        <Link
+                            to="/offline"
+                            className="mt-1 flex min-h-11 w-fit items-center text-[15px] text-muted-foreground underline underline-offset-[3px]"
+                        >
+                            Play offline
+                        </Link>
+                    )}
                     {error && (
                         <p role="alert" className="mt-3 text-destructive">
                             {error}
@@ -220,27 +240,41 @@ const Home: React.FC = () => {
                     </p>
                 </section>
 
-                <section>
-                    <div className="flex items-center justify-between">
-                        <h2 className="text-[15px] text-muted-foreground">Open rooms</h2>
-                        <button
-                            type="button"
-                            aria-label="Refresh rooms"
-                            title="Refresh rooms"
-                            onClick={fetchRooms}
-                            className="press -mr-3 grid h-11 w-11 place-items-center rounded-full text-muted-foreground"
-                        >
-                            <RefreshCw className="h-5 w-5" />
-                        </button>
-                    </div>
-                    {rooms?.length === 0 ? (
-                        <p className="border-t py-5 text-muted-foreground">
-                            No open rooms. Start one with “Play with friends”.
+                {isCutOff ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t py-5">
+                        <p className="text-muted-foreground">
+                            {isOnline ? "Can’t reach the server." : "You are offline."} Open rooms show here when you
+                            reconnect.
                         </p>
-                    ) : (
-                        <ul className="sm:grid sm:grid-cols-2 sm:gap-x-14">{rooms?.map(renderRoom)}</ul>
-                    )}
-                </section>
+                        {isOnline && (
+                            <button type="button" onClick={createNewSession} className={cn(ROW_BUTTON, "bg-card")}>
+                                Try again
+                            </button>
+                        )}
+                    </div>
+                ) : (
+                    <section>
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-[15px] text-muted-foreground">Open rooms</h2>
+                            <button
+                                type="button"
+                                aria-label="Refresh rooms"
+                                title="Refresh rooms"
+                                onClick={fetchRooms}
+                                className="press -mr-3 grid h-11 w-11 place-items-center rounded-full text-muted-foreground"
+                            >
+                                <RefreshCw className="h-5 w-5" />
+                            </button>
+                        </div>
+                        {rooms?.length === 0 ? (
+                            <p className="border-t py-5 text-muted-foreground">
+                                No open rooms. Start one with “Play with friends”.
+                            </p>
+                        ) : (
+                            <ul className="sm:grid sm:grid-cols-2 sm:gap-x-14">{rooms?.map(renderRoom)}</ul>
+                        )}
+                    </section>
+                )}
 
                 <section aria-label="About the game" className="grid gap-x-14 gap-y-9 border-t pt-8 md:grid-cols-2">
                     <div className="md:col-span-2">

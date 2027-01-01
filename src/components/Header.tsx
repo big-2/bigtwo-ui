@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
+import { useOnline } from "../hooks/useOnline";
 import { cn } from "../lib/utils";
 import { getOnlinePlayers } from "../services/api";
 import Brand from "./Brand";
@@ -35,8 +36,12 @@ const NavLinks = ({ className }: { className?: string }) => (
 const Header = () => {
     const [onlineCount, setOnlineCount] = useState<number | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const isOnline = useOnline();
 
     useEffect(() => {
+        if (!isOnline) {
+            return;
+        }
         const fetchOnlineCount = async () => {
             const count = await getOnlinePlayers();
             if (count !== null) {
@@ -47,16 +52,16 @@ const Header = () => {
         fetchOnlineCount();
         const interval = setInterval(fetchOnlineCount, 30000);
         return () => clearInterval(interval);
-    }, []);
+    }, [isOnline]);
 
     return (
         <>
-            <header className="mx-auto flex w-full max-w-[1196px] items-center gap-6 px-4 pt-3 sm:px-6 sm:pt-4">
+            <header className="mx-auto flex w-full max-w-[1196px] items-center gap-6 px-4 pt-[calc(var(--safe-top)+12px)] sm:px-6 sm:pt-[calc(var(--safe-top)+16px)]">
                 <Link to="/" className="mr-auto flex min-h-11 items-center gap-3 whitespace-nowrap text-[17px] font-medium sm:text-lg">
                     <Brand height={28} />
                     Big Two
                 </Link>
-                {!!onlineCount && <span className="whitespace-nowrap text-[15px] max-[359px]:hidden text-muted-foreground">{onlineCount} online</span>}
+                {isOnline && !!onlineCount && <span className="whitespace-nowrap text-[15px] max-[359px]:hidden text-muted-foreground">{onlineCount} online</span>}
                 <nav aria-label="Main" className="hidden gap-7 sm:flex">
                     <NavLinks />
                 </nav>
