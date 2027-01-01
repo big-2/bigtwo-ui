@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link as LinkIcon } from "lucide-react";
 import { cn } from "../lib/utils";
 import { ConnectionState } from "../services/websocket-reconnect";
@@ -49,6 +49,21 @@ const Score = ({ label, value = 0 }: { label: string; value?: number }) => (
     </div>
 );
 
+/** Everyone keeps their place on screen when someone else leaves. New players take the first free one. */
+const useSeats = (players: string[]) => {
+    const seats = useRef<(string | null)[]>([]);
+    const next = Array.from({ length: SEATS }, (_, i) => {
+        const player = seats.current[i];
+        return player && players.includes(player) ? player : null;
+    });
+    for (const player of players.filter((player) => !next.includes(player))) {
+        const free = next.indexOf(null);
+        if (free !== -1) next[free] = player;
+    }
+    seats.current = next;
+    return next;
+};
+
 const RoomLobby = ({
     roomId,
     players,
@@ -77,6 +92,9 @@ const RoomLobby = ({
     const isHost = Boolean(currentUserUuid) && currentUserUuid === hostUuid;
     const isReady = Boolean(currentUserUuid && readyPlayers.has(currentUserUuid));
     const gamesPlayed = roomStats?.games_played ?? 0;
+    // Every seat the same size, whoever takes it
+    const seatHeight = gamesPlayed > 0 ? "h-[250px] md:h-[360px]" : "h-[212px] md:h-[320px]";
+    const seats = useSeats(players);
     const openSeats = Math.max(0, SEATS - players.length);
     const unready = players.filter((player) => !botUuids.has(player) && !readyPlayers.has(player));
 
@@ -113,6 +131,8 @@ const RoomLobby = ({
             .join(", ");
     };
 
+    const seatButton = "press -my-1.5 h-11 px-4 underline underline-offset-[3px]";
+
     const renderPlayer = (player: string) => {
         const isBot = botUuids.has(player);
         const isPlayerReady = isBot || readyPlayers.has(player);
@@ -135,7 +155,8 @@ const RoomLobby = ({
             <li
                 key={player}
                 className={cn(
-                    "flex min-h-[190px] min-w-0 flex-col items-center justify-center rounded-[18px] border-[1.5px] p-3 text-center transition-colors md:min-h-[320px]",
+                    "flex min-w-0 flex-col items-center justify-center rounded-[18px] border-[1.5px] p-3 text-center transition-colors",
+                    seatHeight,
                     isPlayerReady && !isAway && "border-card bg-card"
                 )}
             >
@@ -153,29 +174,37 @@ const RoomLobby = ({
                     seal
                 )}
                 <p className="mt-2.5 max-w-full truncate text-[17px] font-medium">{mapping[player]}</p>
-                <p className="max-w-full text-[15px] leading-5 text-muted-foreground">{getPlayerDetails(player) || "\u00a0"}</p>
+                <p className="max-w-full truncate text-[15px] leading-5 text-muted-foreground">{getPlayerDetails(player) || "\u00a0"}</p>
                 {gamesPlayed > 0 && (
                     <dl className="my-2 flex justify-center gap-4 md:gap-8">
                         <Score label="Wins" value={roomStats?.player_stats[player]?.wins} />
                         <Score label="Cards left" value={roomStats?.player_stats[player]?.cards_remaining} />
                     </dl>
                 )}
-                {isBot ? (
-                    isHost && (
-                        <button
-                            type="button"
-                            aria-label={`Remove ${mapping[player]}`}
-                            onClick={() => onRemoveBot(player)}
-                            className="press -mb-3 h-11 px-4 text-[15px] text-muted-foreground underline underline-offset-[3px]"
-                        >
-                            Remove
+                <div className="flex h-8 w-full items-center justify-center text-[15px] text-muted-foreground">
+                    {isBot ? (
+                        isHost && (
+                            <button
+                                type="button"
+                                aria-label={`Remove ${mapping[player]}`}
+                                onClick={() => onRemoveBot(player)}
+                                className={seatButton}
+                            >
+                                Remove
+                            </button>
+                        )
+                    ) : player === currentUserUuid && isReady ? (
+                        <button type="button" onClick={onToggleReady} className={seatButton}>
+                            Not ready yet?
                         </button>
-                    )
-                ) : (
-                    <p className="text-[15px] leading-5 text-muted-foreground">
-                        {isAway ? "Disconnected" : isPlayerReady ? "Ready" : "Not ready"}
-                    </p>
-                )}
+                    ) : isAway ? (
+                        "Disconnected"
+                    ) : isPlayerReady ? (
+                        "Ready"
+                    ) : (
+                        "Not ready"
+                    )}
+                </div>
             </li>
         );
     };
@@ -205,7 +234,7 @@ const RoomLobby = ({
                     <button
                         type="button"
                         onClick={handleCopyLink}
-                        className="press flex h-12 flex-shrink-0 items-center gap-2 rounded-xl bg-card px-4 text-base font-medium"
+                        className="press flex h-12 w-[164px] flex-shrink-0 items-center justify-center gap-2 rounded-xl bg-card px-4 text-base font-medium"
                     >
                         <LinkIcon className="h-[18px] w-[18px]" />
                         <span aria-live="polite">{linkLabel}</span>
@@ -213,18 +242,20 @@ const RoomLobby = ({
                 </div>
 
                 {gamesPlayed > 0 && (
-                    <div className="mb-3 empty:hidden md:-mt-4">
+                    <div className="mb-3 min-h-10 md:-mt-4">
                         {/* Keyed so that each finished game is looked up afresh */}
                         <LastGameReviewButton key={gamesPlayed} roomId={roomId} />
                     </div>
                 )}
 
                 <ul className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
-                    {players.map(renderPlayer)}
-                    {Array.from({ length: openSeats }, (_, index) => (
+                    {seats.map((player, seat) => player ? renderPlayer(player) : (
                         <li
-                            key={`open-${index}`}
-                            className="flex min-h-[190px] flex-col items-center justify-center rounded-[18px] border-[1.5px] p-3 text-[15px] text-muted-foreground md:min-h-[320px]"
+                            key={`open-${seat}`}
+                            className={cn(
+                                "flex flex-col items-center justify-center rounded-[18px] border-[1.5px] p-3 text-[15px] text-muted-foreground",
+                                seatHeight
+                            )}
                         >
                             {isHost ? (
                                 <>
@@ -252,36 +283,27 @@ const RoomLobby = ({
                 </ul>
 
                 <div className="sticky bottom-0 mx-auto mt-auto flex w-full gap-2 bg-background pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:mt-5 md:max-w-[480px]">
-                    {isReady ? (
-                        <>
-                            <button
-                                type="button"
-                                onClick={onToggleReady}
-                                className="press h-14 flex-shrink-0 rounded-xl bg-card px-4 text-[17px] font-medium"
-                            >
-                                Not ready
-                            </button>
-                            {isHost && canStartGame ? (
-                                <button
-                                    type="button"
-                                    onClick={onStartGame}
-                                    className={cn(mainButton, "border-primary bg-primary text-primary-foreground")}
-                                >
-                                    Deal
-                                </button>
-                            ) : (
-                                <button type="button" disabled className={cn(mainButton, "text-muted-foreground")}>
-                                    {getWaitingLabel()}
-                                </button>
-                            )}
-                        </>
-                    ) : (
+                    {!isReady ? (
                         <button
+                            key="ready"
                             type="button"
                             onClick={onToggleReady}
                             className={cn(mainButton, "border-primary bg-primary text-primary-foreground")}
                         >
                             I’m ready
+                        </button>
+                    ) : isHost && canStartGame ? (
+                        <button
+                            key="deal"
+                            type="button"
+                            onClick={onStartGame}
+                            className={cn(mainButton, "border-primary bg-primary text-primary-foreground")}
+                        >
+                            Deal
+                        </button>
+                    ) : (
+                        <button key="wait" type="button" disabled className={cn(mainButton, "text-muted-foreground")}>
+                            {getWaitingLabel()}
                         </button>
                     )}
                 </div>

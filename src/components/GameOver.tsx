@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { Check } from "lucide-react";
 import { useMistakes } from "../hooks/useMistakes";
 import { cn } from "../lib/utils";
 import { cardName } from "../utils/bigTwoHands";
@@ -6,6 +7,7 @@ import { cardsText } from "../utils/gameReview";
 import CardFace from "./CardFace";
 import { findFinishedGame, ReviewDialog, type ReviewSource, SERVER } from "./GameReview";
 import Seal from "./Seal";
+import Steady from "./Steady";
 
 /** At this many cards or fewer, a loss was close. */
 const CLOSE_CARDS = 3;
@@ -14,18 +16,36 @@ const cardCount = (count: number) => `${count} ${count === 1 ? "card" : "cards"}
 const moveText = (cards: string[], verb: string, pass: string) => (cards.length ? `${verb} ${cardsText(cards)}` : pass);
 const isSame = (a: string[], b: string[]) => a.length === b.length && a.every((card) => b.includes(card));
 
+const STACK_WIDTH = 116;
+const CARD_WIDTH = 60;
+
+/** One to five cards, always in the same space. */
 const CardStack = ({ cards }: { cards: string[] }) => (
-    <div role="img" aria-label={cards.map(cardName).join(", ")} className="flex flex-shrink-0 self-start">
+    <div role="img" aria-label={cards.map(cardName).join(", ")} className="flex">
         {cards.map((card, index) => (
             <span
                 key={card}
                 className="relative block h-[84px] w-[60px] rounded-[7px] bg-[#fffdf8] shadow-[-4px_2px_10px_-4px_rgba(0,0,0,.45)]"
-                style={{ marginLeft: index && (cards.length > 3 ? -40 : -32) }}
+                style={{
+                    marginLeft: index && Math.min(28, (STACK_WIDTH - CARD_WIDTH) / (cards.length - 1)) - CARD_WIDTH,
+                }}
             >
                 <CardFace card={card} rankSize={25} suitSize={15} padding={6} pipSize={index === cards.length - 1 ? 26 : undefined} />
             </span>
         ))}
     </div>
+);
+
+const Advice = ({ title, text }: { title: string; text: string }) => (
+    <>
+        <Steady
+            className="text-xl font-semibold leading-tight tracking-[-0.01em]"
+            others={["Biggest slip", "Costliest move", "No clear mistakes", "How did you play?"]}
+        >
+            <h3>{title}</h3>
+        </Steady>
+        <p className="mt-1.5 leading-snug text-card-foreground/85">{text}</p>
+    </>
 );
 
 export interface Standing {
@@ -51,6 +71,9 @@ interface GameOverProps {
     /** Shown at the bottom. */
     action: ReactNode;
 }
+
+/** As long as the text about a mistake gets. */
+const LONGEST_TEXT = "You passed. Expert would play 10♣︎ 10♥︎ 10♠︎ K♥︎ K♠︎, for a 100% chance to win instead of 90%.";
 
 /** How the game ended, and the move most worth learning from. */
 const GameOver = ({
@@ -84,15 +107,15 @@ const GameOver = ({
         if (worst) {
             const { made, turn, result } = worst;
             return {
-                title: hasWon ? "Your biggest slip" : "Your costliest move",
-                text: `${moveText(made, "You played", "You passed")}. Expert would ${moveText(turn.other, "play", "pass")}, for a ${Math.round(result.other_win_chance * 100)}% chance to win instead of ${Math.round(result.made_win_chance * 100)}%.`,
+                title: hasWon ? "Biggest slip" : "Costliest move",
+                text: `${made.length ? "" : "You passed. "}Expert would ${moveText(turn.other, "play", "pass")}, for a ${Math.round(result.other_win_chance * 100)}% chance to win instead of ${Math.round(result.made_win_chance * 100)}%.`,
                 button: mistakes.length === 1 ? "Review the mistake" : `Review ${mistakes.length} mistakes`,
             };
         }
         if (check.stage === "done") {
             return {
                 title: "No clear mistakes",
-                text: "Nothing you did cost you much. See where the Expert would have played differently.",
+                text: "Nothing you did cost you much. See where the Expert differs.",
                 button: "Review my moves",
             };
         }
@@ -127,7 +150,7 @@ const GameOver = ({
                         <li key={uuid} className="flex h-[52px] items-center gap-3">
                             <Seal playerUuid={uuid} avatar={avatar} isBot={isBot} size={34} />
                             <span
-                                className={cn("min-w-0 flex-1 truncate", (uuid === me.uuid || uuid === winner) && "font-semibold")}
+                                className={cn("min-w-0 flex-1 truncate font-medium", uuid !== me.uuid && uuid !== winner && "text-foreground/80")}
                             >
                                 {name}
                             </span>
@@ -140,11 +163,18 @@ const GameOver = ({
 
                 <section aria-live="polite" className="flex flex-col gap-[18px] rounded-3xl bg-card p-5">
                     <div className="flex items-center gap-4">
-                        {worst && <CardStack cards={worst.made.length ? worst.made : worst.turn.other} />}
-                        <div className="min-w-0 flex-1">
-                            <h3 className="text-xl font-semibold leading-tight tracking-[-0.01em]">{title}</h3>
-                            <p className="mt-1.5 leading-snug text-card-foreground/85">{text}</p>
+                        <div className="flex flex-shrink-0 justify-center self-start" style={{ width: STACK_WIDTH }}>
+                            {worst ? (
+                                <CardStack cards={worst.made.length ? worst.made : worst.turn.other} />
+                            ) : (
+                                <span aria-hidden="true" className="grid h-[84px] w-[60px] place-items-center rounded-[7px] bg-sunken">
+                                    {check.stage === "done" && <Check className="h-7 w-7 text-low" />}
+                                </span>
+                            )}
                         </div>
+                        <Steady className="min-w-0 flex-1" others={[<Advice title="" text={LONGEST_TEXT} />]}>
+                            <Advice title={title} text={text} />
+                        </Steady>
                     </div>
                     <button
                         type="button"

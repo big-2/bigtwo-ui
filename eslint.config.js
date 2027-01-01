@@ -23,6 +23,14 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      // Text that changes size or weight when picked pushes everything around it. Change the colour instead.
+      'no-restricted-syntax': [
+        'error',
+        ...['ConditionalExpression', 'LogicalExpression'].map((kind) => ({
+          selector: `${kind} > Literal[value=/(^|\\s)([\\w-]+:)*(font-(light|normal|medium|semibold|bold)|text-(xs|sm|base|lg|xl|\\dxl|\\[\\d)|tracking-|leading-)/]`,
+          message: 'Text must not change size or weight with state: it moves the layout. Change its colour instead.',
+        })),
+      ],
     },
   },
 )

@@ -186,7 +186,7 @@ const Home: React.FC = () => {
                 description="Play Big Two (Big 2) free in your browser with friends or bots. No sign-up. Review your moves after every game and track your stats."
                 canonicalPath="/"
             />
-            <div className="mx-auto flex w-full max-w-[1196px] flex-col gap-6 px-4 pb-4 pt-[calc(var(--safe-top)+12px)] sm:gap-9 sm:px-6 sm:py-6">
+            <div className="mx-auto flex w-full max-w-[1196px] flex-col gap-6 px-4 pb-20 pt-[calc(var(--safe-top)+12px)] sm:gap-9 sm:px-6 sm:py-6">
                 <div className="flex items-center gap-3 sm:gap-5">
                     <button
                         type="button"
@@ -210,21 +210,29 @@ const Home: React.FC = () => {
                         </p>
                     </div>
                     <SettingsButton className="-mr-2.5 sm:hidden" />
-                </div>
 
-                {resume && (
-                    <button
-                        type="button"
-                        onClick={resume.go}
-                        className="press -mb-1 flex min-h-16 items-center gap-3 rounded-[20px] bg-primary px-5 py-2 text-left text-primary-foreground sm:mb-0"
-                    >
-                        <span className="min-w-0 flex-1">
-                            <span className="block text-[17px] font-semibold">{resume.label}</span>
-                            <span className="block truncate text-[15px] opacity-80">{resume.detail}</span>
-                        </span>
-                        <ChevronRight aria-hidden="true" className="h-[22px] w-[22px] flex-shrink-0" />
-                    </button>
-                )}
+                    {/* Both depend on the server's answer, so they sit over the page on phones, and beside the name elsewhere. */}
+                    <div className="fixed inset-x-4 bottom-[calc(66px+max(env(safe-area-inset-bottom),4px))] z-30 flex flex-col gap-2 sm:static sm:w-80">
+                        {error && (
+                            <p role="alert" className="rounded-[18px] bg-destructive px-5 py-3 font-medium text-destructive-foreground">
+                                {error}
+                            </p>
+                        )}
+                        {resume && (
+                            <button
+                                type="button"
+                                onClick={resume.go}
+                                className="press flex min-h-16 items-center gap-3 rounded-[20px] bg-primary px-5 py-2 text-left text-primary-foreground shadow-[0_6px_24px_rgba(0,0,0,.35)] sm:shadow-none"
+                            >
+                                <span className="min-w-0 flex-1">
+                                    <span className="block text-[17px] font-semibold">{resume.label}</span>
+                                    <span className="block truncate text-[15px] opacity-80">{resume.detail}</span>
+                                </span>
+                                <ChevronRight aria-hidden="true" className="h-[22px] w-[22px] flex-shrink-0" />
+                            </button>
+                        )}
+                    </div>
+                </div>
 
                 <section aria-label="Start a game" className="flex flex-col gap-3 sm:grid sm:grid-cols-[1.25fr_1fr] sm:gap-4">
                     <div className="relative overflow-hidden rounded-3xl bg-[#c5321f] pt-[150px] text-[#fdf8ec] sm:pt-[190px]">
@@ -287,16 +295,17 @@ const Home: React.FC = () => {
                         <ChevronRight aria-hidden="true" className="h-[22px] w-[22px] flex-shrink-0 sm:hidden" />
                     </button>
                 </section>
-                {error && (
-                    <p role="alert" className="text-destructive">
-                        {error}
-                    </p>
-                )}
-
                 <LastGame isCutOff={isCutOff} />
 
+                <Link
+                    to="/offline"
+                    className="-my-3 flex min-h-11 w-fit items-center text-[15px] text-muted-foreground underline underline-offset-[3px]"
+                >
+                    Offline games
+                </Link>
+
                 {isCutOff ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t py-5">
+                    <div className="flex min-h-[204px] flex-wrap content-start items-center justify-between gap-3 border-t py-5">
                         <p className="text-muted-foreground">
                             {isOnline ? "Can’t reach the server." : "You are offline."} Open tables show here when you
                             reconnect.
@@ -308,7 +317,8 @@ const Home: React.FC = () => {
                         )}
                     </div>
                 ) : (
-                    <section>
+                    // Room for a few tables, so that the list can change without moving what follows
+                    <section className="min-h-[204px]">
                         <div className="flex items-center justify-between">
                             <h2 className="text-[17px] font-semibold">Open tables</h2>
                             <button
@@ -330,13 +340,6 @@ const Home: React.FC = () => {
                         )}
                     </section>
                 )}
-
-                <Link
-                    to="/offline"
-                    className="-mt-2 flex min-h-11 w-fit items-center text-[15px] text-muted-foreground underline underline-offset-[3px]"
-                >
-                    Offline games
-                </Link>
 
                 {/* For people who find the website through a search. The apps have the Learn tab. */}
                 {!Capacitor.isNativePlatform() && (

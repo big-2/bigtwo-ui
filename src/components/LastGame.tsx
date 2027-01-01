@@ -18,12 +18,15 @@ const LastGame = ({ isCutOff }: { isCutOff: boolean }) => {
         () => cachedStats(userUuid, "all")?.recentGames.games[0]
     );
 
+    const [isLoading, setIsLoading] = useState(true);
+
     useEffect(() => {
         if (isCutOff) return;
         let isCancelled = false;
         getMyRecentGames(1)
             .then(({ games }) => !isCancelled && setOnline(games[0]))
-            .catch(() => {}); // Already logged. The row is a shortcut, so nothing is lost without it.
+            .catch(() => {}) // Already logged. The row is a shortcut, so nothing is lost without it.
+            .finally(() => !isCancelled && setIsLoading(false));
         return () => {
             isCancelled = true;
         };
@@ -35,14 +38,17 @@ const LastGame = ({ isCutOff }: { isCutOff: boolean }) => {
         (isCutOff || !online || online.game_id === local.id || local.finishedAt! >= Date.parse(online.completed_at));
     const source = useMemo(() => (isLocal ? reviewSource(local) : undefined), [isLocal, local]);
     const gameId = isLocal ? local.id : isCutOff ? undefined : online?.game_id;
-    if (!gameId) {
-        return null;
-    }
+    const mistakes = gameId === undefined ? undefined : knownMistakes(gameId);
 
-    const left = isLocal ? cardsLeft(local) : online!.cards_remaining;
-    const mistakes = knownMistakes(gameId);
-    const result = left === 0 ? "You won" : `You had ${left} ${left === 1 ? "card" : "cards"} left`;
+    const describe = () => {
+        if (!gameId) {
+            return !isCutOff && isLoading ? "Looking for your last game…" : "Finish a game to see how you played";
+        }
+        const left = isLocal ? cardsLeft(local) : online!.cards_remaining;
+        return left === 0 ? "You won" : `You had ${left} ${left === 1 ? "card" : "cards"} left`;
+    };
 
+    // Always here, even without a game to review, so that finding one moves nothing.
     return (
         <section aria-labelledby="last-game">
             <h2 id="last-game" className="mb-2 text-[17px] font-semibold">
@@ -50,26 +56,29 @@ const LastGame = ({ isCutOff }: { isCutOff: boolean }) => {
             </h2>
             <button
                 type="button"
+                disabled={!gameId}
                 onClick={() => setIsOpen(true)}
                 className="press flex min-h-[72px] w-full items-center gap-3.5 rounded-[18px] bg-card px-5 py-3 text-left"
             >
                 <span className="min-w-0 flex-1">
-                    <span className="block text-[17px] font-semibold">
+                    <span className="block truncate text-[17px] font-semibold">
                         {mistakes?.length
                             ? `${mistakes.length} ${mistakes.length === 1 ? "move" : "moves"} to look at`
                             : "Review your moves"}
                     </span>
-                    <span className="mt-0.5 block text-[15px] text-card-foreground/80">{result}</span>
+                    <span className="mt-0.5 block truncate text-[15px] text-card-foreground/80">{describe()}</span>
                 </span>
-                <ChevronRight aria-hidden="true" className="h-[22px] w-[22px] flex-shrink-0" />
+                {gameId && <ChevronRight aria-hidden="true" className="h-[22px] w-[22px] flex-shrink-0" />}
             </button>
-            <ReviewDialog
-                open={isOpen}
-                onOpenChange={setIsOpen}
-                source={source}
-                findGameId={async () => gameId}
-                sequence={mistakes?.[0]?.turn.sequence}
-            />
+            {gameId && (
+                <ReviewDialog
+                    open={isOpen}
+                    onOpenChange={setIsOpen}
+                    source={source}
+                    findGameId={async () => gameId}
+                    sequence={mistakes?.[0]?.turn.sequence}
+                />
+            )}
         </section>
     );
 };

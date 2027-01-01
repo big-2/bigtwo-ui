@@ -316,11 +316,18 @@ const GameScreen = ({
     };
 
     const status = (
-        <div className="flex min-h-9 min-w-0 flex-shrink-0 items-center gap-1">
+        <div
+            className={cn(
+                "flex min-h-9 min-w-0 flex-shrink-0 items-center gap-1",
+                // The suggestions next to it stay put, whatever it says
+                sizes.isInline && (viewport.height < 540 ? "w-[38%]" : "w-[34%]")
+            )}
+        >
             <p
                 aria-live="polite"
                 className={cn(
                     "min-w-0 truncate font-semibold leading-[30px] tracking-[-0.01em]",
+                    // eslint-disable-next-line no-restricted-syntax -- only changes with the window
                     sizes.isWide && viewport.height >= 720 ? "text-[26px]" : "text-[22px]"
                 )}
             >
@@ -342,7 +349,7 @@ const GameScreen = ({
         cards.length === selected.length && cards.every((card) => selected.includes(card));
     const hasPickedSuggestion = suggestions.some(isPickedExactly);
 
-    const suggestionRow = settings.suggestHands && !isOver && (
+    const suggestionRow = settings.suggestHands && (
         <div
             className={cn(
                 "no-scrollbar flex h-12 flex-shrink-0 items-center gap-1.5 overflow-x-auto",
@@ -351,7 +358,7 @@ const GameScreen = ({
         >
             {/* Pushes a short list to the right, and still lets a long one scroll to its start */}
             {sizes.isInline && <div className="ml-auto" />}
-            {suggestions.map((cards) => {
+            {!isOver && suggestions.map((cards) => {
                 const isPicked = isPickedExactly(cards);
                 return (
                     <button
@@ -383,7 +390,7 @@ const GameScreen = ({
                     </button>
                 );
             })}
-            {isMyTurn && suggestions.length === 0 && (
+            {isMyTurn && !isOver && suggestions.length === 0 && (
                 <p className="whitespace-nowrap text-[15px] text-muted-foreground">
                     {isAutoPassing ? "Nothing beats this." : table ? "Nothing beats this. Pass." : "Play any card."}
                 </p>
@@ -399,6 +406,7 @@ const GameScreen = ({
         >
             {isOver ? (
                 <button
+                    key="again"
                     type="button"
                     onClick={onPlayAgain ?? onReturnToLobby}
                     className={cn(actionButton, "flex-1 border-primary bg-primary text-primary-foreground")}
@@ -485,12 +493,12 @@ const GameScreen = ({
         );
     }
 
-    // On phones the players sit in an arc: the one opposite goes up beside the header buttons,
-    // unless the header has something to say.
+    // On phones the players sit in an arc: the one opposite goes up beside the header buttons.
     const isArc = !sizes.isWide && viewport.height >= 610;
-    const hasNotice = notice !== null || connectionState !== ConnectionState.CONNECTED;
     const isSmallPlay = (table?.cards.length ?? 0) <= 3;
     const playSizes = isSmallPlay ? sizes.smallPlay : sizes.play;
+    // The same space for every play, and for a clear table
+    const playHeight = Math.max(sizes.smallPlay.height, sizes.play.height);
 
     return (
         <div
@@ -517,8 +525,7 @@ const GameScreen = ({
                     "grid flex-shrink-0 auto-cols-fr grid-flow-col",
                     // On wide screens the players share the top edge with the header buttons.
                     sizes.isWide && "mx-auto w-[min(640px,70%)] -mt-9",
-                    isArc && "-mx-2",
-                    isArc && !hasNotice && "-mt-11"
+                    isArc && "-mx-2 -mt-11"
                 )}
             >
                 {opponents.map((player, seat) => (
@@ -539,34 +546,36 @@ const GameScreen = ({
             </div>
 
             <main className="flex flex-1 flex-col items-center justify-center py-2">
-                {table ? (
-                    <>
+                <div
+                    data-moves
+                    className="relative flex flex-shrink-0 items-end justify-center"
+                    style={{
+                        height: playHeight,
+                        marginTop: viewport.height >= 740 ? Math.round(playHeight * 0.36) : 0,
+                    }}
+                >
+                    {game.previous.length > 0 && table && (
                         <div
-                            className="relative"
-                            style={{ marginTop: viewport.height >= 740 ? Math.round(playSizes.height * 0.36) : 0 }}
+                            aria-hidden="true"
+                            className={cn("absolute left-1/2 opacity-30", viewport.height < 740 && "hidden")}
+                            style={{
+                                bottom: playSizes.height * (sizes.isWide ? 0.48 : 0.64),
+                                transform: "translateX(-50%) scale(.86)",
+                                transformOrigin: "50% 100%",
+                            }}
                         >
-                            {game.previous.length > 0 && (
-                                <div
-                                    aria-hidden="true"
-                                    className={cn("absolute left-1/2 opacity-30", viewport.height < 740 && "hidden")}
-                                    style={{
-                                        bottom: playSizes.height * (sizes.isWide ? 0.48 : 0.64),
-                                        transform: "translateX(-50%) scale(.86)",
-                                        transformOrigin: "50% 100%",
-                                    }}
-                                >
-                                    <TableCards cards={game.previous} sizes={playSizes} isPrevious />
-                                </div>
-                            )}
-                            <div className="relative">
-                                <TableCards cards={table.cards} sizes={playSizes} />
-                            </div>
+                            <TableCards cards={game.previous} sizes={playSizes} isPrevious />
                         </div>
-                        <p className="mt-2 text-center text-[15px] leading-5 text-muted-foreground">{getCaption()}</p>
-                    </>
-                ) : (
-                    <p className="text-[15px] text-muted-foreground">The table is clear</p>
-                )}
+                    )}
+                    {table ? (
+                        <div className="relative">
+                            <TableCards cards={table.cards} sizes={playSizes} />
+                        </div>
+                    ) : (
+                        <p className="self-center text-[15px] text-muted-foreground">The table is clear</p>
+                    )}
+                </div>
+                <p className="mt-2 h-5 w-full truncate text-center text-[15px] leading-5 text-muted-foreground">{getCaption()}</p>
             </main>
 
             <section aria-label="Your hand" className="flex flex-shrink-0 flex-col gap-2 md:gap-3">

@@ -105,7 +105,7 @@ const SettingsDialog = ({ open, onOpenChange }: SettingsDialogProps) => {
                         </button>
                     ))}
                 </div>
-                <p className="text-sm text-muted-foreground">
+                <p className="min-h-5 text-sm text-muted-foreground">
                     {settings.layout === "rows"
                         ? "Tap to pick. Drag to rearrange."
                         : "Tap or slide to pick. Flick up to play."}
