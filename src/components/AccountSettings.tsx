@@ -1,11 +1,11 @@
 import { isAxiosError } from "axios";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useSessionContext } from "../contexts/SessionContext";
 import { useOnline } from "../hooks/useOnline";
 import { cn } from "../lib/utils";
 import { deleteMyData, linkDevice } from "../services/account";
 import { createLinkCode } from "../services/api";
-import { getSessionId } from "../services/session";
 import { CENTERED_DIALOG, Dialog, DialogContent } from "./ui/dialog";
 
 type Panel = "show" | "enter" | "delete";
@@ -141,7 +141,8 @@ const TITLES: Record<Panel, string> = {
 const AccountSettings = ({ onLeave }: { onLeave: () => void }) => {
     const isOnline = useOnline();
     const [panel, setPanel] = useState<Panel | null>(null);
-    const canUse = isOnline && !!getSessionId();
+    const { isLoading, userUuid } = useSessionContext();
+    const canUse = isOnline && !!userUuid;
 
     return (
         <div className="flex flex-shrink-0 flex-col gap-1 border-t pt-2">
@@ -159,7 +160,7 @@ const AccountSettings = ({ onLeave }: { onLeave: () => void }) => {
                     {TITLES[name]}
                 </button>
             ))}
-            {!canUse && <p className="text-sm text-muted-foreground">These need a connection.</p>}
+            {!canUse && !isLoading && <p className="text-sm text-muted-foreground">These need a connection.</p>}
             <Link to="/privacy" onClick={onLeave} className="press flex min-h-11 items-center">
                 Privacy
             </Link>

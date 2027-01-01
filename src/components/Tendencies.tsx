@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
+import { useSessionContext } from "../contexts/SessionContext";
 import { cn } from "../lib/utils";
 import { getMyTendencies } from "../services/api";
 import { ProfileStatsGameFilter, TendenciesResponse, TendencyTag } from "../types.profile";
@@ -178,6 +179,8 @@ const Report = ({ tendencies, isChecking, note }: ReportProps) => {
     const highest = Math.max(1, ...shown.map((game) => game.mistakes.length));
     const habits = tendencies && hasEnough ? findHabits(tendencies) : [];
 
+    const isWaiting = isChecking && !hasEnough;
+
     const getHeadline = () => {
         if (!hasEnough) {
             if (isChecking) return "Checking your moves against the Expert";
@@ -204,7 +207,9 @@ const Report = ({ tendencies, isChecking, note }: ReportProps) => {
                     className="text-[22px] font-semibold leading-tight tracking-[-0.015em] sm:text-[28px]"
                     others={[LONGEST_HEADLINE]}
                 >
-                    <h2>{getHeadline()}</h2>
+                    <h2 key={isWaiting ? "waiting" : "known"} className={cn(isWaiting && "late")}>
+                        {getHeadline()}
+                    </h2>
                 </Steady>
                 <div
                     role="img"
@@ -251,7 +256,12 @@ const Report = ({ tendencies, isChecking, note }: ReportProps) => {
                     {habits.length > 0 ? (
                         <HabitList habits={habits} onPick={({ found }) => setExample(found[0])} />
                     ) : (
-                        <p className="pb-3 pt-1 text-card-foreground/85">{getHabitsText()}</p>
+                        <p
+                            key={isChecking ? "waiting" : "known"}
+                            className={cn("pb-3 pt-1 text-card-foreground/85", isChecking && "late")}
+                        >
+                            {getHabitsText()}
+                        </p>
                     )}
                 </Steady>
             </section>
@@ -270,7 +280,7 @@ const Report = ({ tendencies, isChecking, note }: ReportProps) => {
                                     <dd className="tabular-nums">
                                         {sound !== null && `${Math.round(sound * 100)}% `}
                                         <span className="text-muted-foreground">
-                                            {sound !== null ? `of ${turns}` : isChecking ? "…" : "Too few yet"}
+                                            {sound !== null ? `of ${turns}` : isChecking ? "\u00a0" : "Too few yet"}
                                         </span>
                                     </dd>
                                 </div>
@@ -301,9 +311,18 @@ interface TendenciesProps {
     stage: "waiting" | "ready" | "offline";
 }
 
+/** Checked since the app opened, so that coming back to the page starts from there. Never saved. */
+const known = new Map<string, TendenciesResponse>();
+const keyOf = (player: string, filter: ProfileStatsGameFilter) => `${player}:${filter}`;
+
 /** Remount with a new key to check again. */
 const Tendencies = ({ filter, stage }: TendenciesProps) => {
-    const [tendencies, setTendencies] = useState<TendenciesResponse | null>(null);
+    const { userUuid } = useSessionContext();
+    const [tendencies, setTendencies] = useState<TendenciesResponse | null>(
+        () => known.get(keyOf(userUuid, filter)) ?? null
+    );
+    /** What is checked so far. Shown only if the check stops there, as its numbers keep changing. */
+    const [partial, setPartial] = useState<TendenciesResponse | null>(null);
     const [status, setStatus] = useState<"checking" | "done" | "failed">("checking");
     const isChecking = status === "checking";
 
@@ -318,9 +337,11 @@ const Tendencies = ({ filter, stage }: TendenciesProps) => {
                 if (cancelled) {
                     return;
                 }
-                // A restarted server starts over, so never show fewer games than before.
-                setTendencies((known) => (known && known.games.length > result.games.length ? known : result));
+                // A restarted server starts over, so never go back to fewer games than before.
+                setPartial((shown) => (shown && shown.games.length > result.games.length ? shown : result));
                 if (result.games.length >= result.games_to_check) {
+                    known.set(keyOf(userUuid, filter), result);
+                    setTendencies(result);
                     return setStatus("done");
                 }
             }
@@ -335,10 +356,10 @@ const Tendencies = ({ filter, stage }: TendenciesProps) => {
         return () => {
             cancelled = true;
         };
-    }, [filter, isChecking, stage]);
+    }, [filter, isChecking, stage, userUuid]);
 
-    const covered = tendencies?.games.length ?? 0;
-    const progress = `${covered} of ${tendencies?.games_to_check} games`;
+    const covered = partial?.games.length ?? 0;
+    const progress = `${covered} of ${partial?.games_to_check} games`;
 
     const getNote = () => {
         if (stage === "offline") {
@@ -347,20 +368,20 @@ const Tendencies = ({ filter, stage }: TendenciesProps) => {
         if (status === "failed") {
             return (
                 <>
-                    <span>{tendencies ? `Only ${progress} could be checked.` : "The check didn’t finish."}</span>
+                    <span>{partial ? `Only ${progress} could be checked.` : "The check didn’t finish."}</span>
                     <Button variant="outline" className="h-11" onClick={() => setStatus("checking")}>
                         Try again
                     </Button>
                 </>
             );
         }
-        if (isChecking && tendencies) {
-            return <span className="text-muted-foreground">Checked {progress} so far…</span>;
+        if (isChecking && !tendencies && partial && covered < partial.games_to_check) {
+            return <span className="late text-muted-foreground">Checked {progress} so far</span>;
         }
         return null;
     };
 
-    return <Report tendencies={tendencies} isChecking={isChecking && stage !== "offline"} note={getNote()} />;
+    return <Report tendencies={tendencies ?? (status === "failed" ? partial : null)} isChecking={isChecking && stage !== "offline"} note={getNote()} />;
 };
 
 export default Tendencies;

@@ -17,7 +17,7 @@ import type { ReviewSource } from "./GameReview";
 import Hand from "./Hand";
 import PostGameFeedback from "./PostGameFeedback";
 import RoomHeader from "./RoomHeader";
-import Seal from "./Seal";
+import TableSeats from "./TableSeats";
 import { CENTERED_DIALOG, Dialog, DialogClose, DialogContent } from "./ui/dialog";
 
 interface GameScreenProps {
@@ -35,17 +35,20 @@ interface GameScreenProps {
     /** Deals again at once. Left out when other people have to agree first. */
     onPlayAgain?: () => void;
     onExit: () => void;
+    /** A new game was asked for. The results stay until it is here. */
+    isDealing?: boolean;
     /**
      * Set for a game against bots on this device. `onExit` then goes back to the list of games.
      */
     local?: { source: ReviewSource; gameId: string };
 }
 
-const LOW_CARD_COUNT = 4;
 // Long enough to see what was played before the turn moves on, even with animations off.
 const AUTO_PASS_DELAY_MS = 900;
 /** How long the winning play stays on the table before the results. */
 const WIN_PAUSE_MS = 1600;
+/** A turn shorter than this is not worth announcing: the text would only flash. */
+const LONG_TURN_MS = 1200;
 
 const TableCards = ({ cards, sizes, isPrevious }: { cards: string[]; sizes: TableSizes["play"]; isPrevious?: boolean }) => (
     <div className="flex" style={{ gap: Math.round(sizes.width / 13) }}>
@@ -68,61 +71,6 @@ const TableCards = ({ cards, sizes, isPrevious }: { cards: string[]; sizes: Tabl
     </div>
 );
 
-interface OpponentProps {
-    uuid: string;
-    name: string;
-    avatar?: string;
-    isBot: boolean;
-    count: number;
-    hasTurn: boolean;
-    hasPassed: boolean;
-    hasWon: boolean;
-    size: number;
-}
-
-const Opponent = ({ uuid, name, avatar, isBot, count, hasTurn, hasPassed, hasWon, size }: OpponentProps) => (
-    <div
-        role="group"
-        aria-label={
-            hasWon
-                ? `${name}, won`
-                : `${name}, ${hasPassed ? "passed, " : ""}${count} ${count === 1 ? "card" : "cards"} left`
-        }
-        className="flex min-w-0 flex-col items-center"
-    >
-        <div
-            data-seat={uuid}
-            className={cn("relative border-[3px] p-1 transition-colors", hasTurn ? "border-low" : "border-transparent")}
-            style={{ borderRadius: size * 0.26 + 3 }}
-        >
-            <Seal
-                playerUuid={uuid}
-                avatar={avatar}
-                isBot={isBot}
-                size={size}
-                className={cn("transition-opacity", hasPassed && "opacity-40")}
-            />
-            <span
-                className={cn(
-                    "figures absolute -bottom-0.5 -right-3 min-w-[30px] rounded-[9px] px-1.5 text-center text-xl font-semibold leading-7 shadow-[0_0_0_3px_hsl(var(--background))]",
-                    hasWon || count < LOW_CARD_COUNT ? "bg-low text-background" : "bg-primary text-primary-foreground"
-                )}
-            >
-                {hasWon ? "Won" : count}
-            </span>
-        </div>
-        <div
-            className={cn(
-                "mt-1 max-w-full truncate px-1 text-sm leading-[18px]",
-                hasPassed ? "text-muted-foreground" : "text-foreground"
-            )}
-        >
-            {name}
-        </div>
-        <div className="h-[18px] text-sm leading-[18px] text-muted-foreground">{hasPassed && "Passed"}</div>
-    </div>
-);
-
 const GameScreen = ({
     uuid,
     roomId,
@@ -137,6 +85,7 @@ const GameScreen = ({
     onReturnToLobby,
     onPlayAgain,
     onExit,
+    isDealing = false,
     local,
 }: GameScreenProps) => {
     const { settings, speedRate } = useSettings();
@@ -163,12 +112,24 @@ const GameScreen = ({
 
     useEffect(() => {
         if (!isOver) {
+            // Another deal at the same table
             setShowsResults(false);
+            setSortsBySuit(false);
+            setFocused(null);
             return;
         }
         const timer = window.setTimeout(() => setShowsResults(true), WIN_PAUSE_MS);
         return () => window.clearTimeout(timer);
     }, [isOver]);
+
+    const [longTurn, setLongTurn] = useState("");
+    useEffect(() => {
+        setLongTurn("");
+        if (!turn) return;
+        const timer = window.setTimeout(() => setLongTurn(turn), LONG_TURN_MS);
+        return () => window.clearTimeout(timer);
+    }, [turn]);
+
     const canAct = isMyTurn && !game.isSending && connectionState === ConnectionState.CONNECTED;
 
     const pickedHand = useMemo(() => readHand(selected), [selected]);
@@ -279,7 +240,7 @@ const GameScreen = ({
             return `${nameOf(winner)} won`;
         }
         if (!isMyTurn) {
-            if (turn) {
+            if (turn && (longTurn === turn || !game.lastActor)) {
                 return `${nameOf(turn)} is thinking`;
             }
             return `${nameOf(game.lastActor)} ${game.passed.includes(game.lastActor) ? "passed" : "played"}`;
@@ -408,8 +369,9 @@ const GameScreen = ({
                 <button
                     key="again"
                     type="button"
+                    disabled={isDealing}
                     onClick={onPlayAgain ?? onReturnToLobby}
-                    className={cn(actionButton, "flex-1 border-primary bg-primary text-primary-foreground")}
+                    className={cn(actionButton, "disabled:opacity-70 flex-1 border-primary bg-primary text-primary-foreground")}
                 >
                     {onPlayAgain ? "Play again" : "Back to room"}
                 </button>
@@ -493,8 +455,6 @@ const GameScreen = ({
         );
     }
 
-    // On phones the players sit in an arc: the one opposite goes up beside the header buttons.
-    const isArc = !sizes.isWide && viewport.height >= 610;
     const isSmallPlay = (table?.cards.length ?? 0) <= 3;
     const playSizes = isSmallPlay ? sizes.smallPlay : sizes.play;
     // The same space for every play, and for a clear table
@@ -520,30 +480,20 @@ const GameScreen = ({
                 <RoomHeader {...headerProps} />
             </div>
 
-            <div
-                className={cn(
-                    "grid flex-shrink-0 auto-cols-fr grid-flow-col",
-                    // On wide screens the players share the top edge with the header buttons.
-                    sizes.isWide && "mx-auto w-[min(640px,70%)] -mt-9",
-                    isArc && "-mx-2 -mt-11"
-                )}
-            >
-                {opponents.map((player, seat) => (
-                    <div key={player} className={cn("min-w-0", isArc && seat !== 1 && "mt-12")}>
-                        <Opponent
-                            uuid={player}
-                            name={nameOf(player)}
-                            avatar={avatars[player]}
-                            isBot={botUuids.has(player)}
-                            count={game.counts[player]}
-                            hasTurn={turn === player && !isOver}
-                            hasPassed={game.passed.includes(player) && !isOver}
-                            hasWon={winner === player}
-                            size={sizes.seal}
-                        />
-                    </div>
-                ))}
-            </div>
+            <TableSeats
+                seats={opponents.map((player) => ({
+                    uuid: player,
+                    name: nameOf(player),
+                    avatar: avatars[player],
+                    isBot: botUuids.has(player),
+                    count: game.counts[player],
+                    hasTurn: turn === player && !isOver,
+                    hasPassed: game.passed.includes(player) && !isOver,
+                    hasWon: winner === player,
+                }))}
+                sizes={sizes}
+                viewportHeight={viewport.height}
+            />
 
             <main className="flex flex-1 flex-col items-center justify-center py-2">
                 <div

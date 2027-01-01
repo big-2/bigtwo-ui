@@ -1,66 +1,57 @@
-import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import GameRoom from "./GameRoom";
-import { joinRoom, RoomResponse } from "../services/api";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useSessionContext } from "../contexts/SessionContext";
+import { getCurrentRoom, getRoomStats, joinRoom, type RoomResponse } from "../services/api";
+import type { RoomStats } from "../types.stats";
+import GameRoom, { type RoomLocationState } from "./GameRoom";
+import Waiting from "./Waiting";
 
-interface RoomContainerProps {
-    username: string;
+/** What the server said on joining. */
+export interface RoomEntry {
+    details: RoomResponse;
+    stats: RoomStats | null;
+    /** We left a game here, which the room's socket is about to send. */
+    hasGame: boolean;
 }
 
-const RoomContainer: React.FC<RoomContainerProps> = ({ username }) => {
+const RoomContainer = () => {
     const { roomId } = useParams<{ roomId: string }>();
-    const [joinStatus, setJoinStatus] = useState<'loading' | 'success' | 'failed'>('loading');
-    const [roomDetails, setRoomDetails] = useState<RoomResponse | null>(null);
+    const { username, userUuid, isLoading } = useSessionContext();
     const navigate = useNavigate();
+    const location = useLocation();
+    // The room forgets this state once it has used it.
+    const [{ isNew = false, fillWithBots }] = useState(() => (location.state ?? {}) as RoomLocationState);
+    const [entry, setEntry] = useState<RoomEntry | null>(null);
+    const [hasFailed, setHasFailed] = useState(false);
 
     useEffect(() => {
-        const handleJoinRoom = async () => {
-            if (!roomId) {
-                setJoinStatus('failed');
-                return;
-            }
-
-            try {
-                console.log(`Attempting to join room ${roomId} as ${username}`);
-                const joinedRoom = await joinRoom(roomId);
-
-                if (joinedRoom) {
-                    setRoomDetails(joinedRoom);
-                    setJoinStatus('success');
-                    console.log(`Successfully joined room ${roomId}:`, joinedRoom);
-                } else {
-                    setJoinStatus('failed');
-                    console.error(`Failed to join room ${roomId}`);
-                }
-            } catch (error) {
-                console.error("Error joining room:", error);
-                setJoinStatus('failed');
+        if (!roomId || isLoading) return;
+        let isCancelled = false;
+        const enter = async () => {
+            // Everything that decides what the room looks like, so that it is shown once and complete
+            const [details, stats, current] = await Promise.all([
+                joinRoom(roomId),
+                isNew ? null : getRoomStats(roomId).catch(() => null),
+                isNew ? null : getCurrentRoom(),
+            ]);
+            if (isCancelled) return;
+            if (details) {
+                setEntry({ details, stats, hasGame: current?.room.id === roomId && current.has_active_game });
+            } else {
+                setHasFailed(true);
             }
         };
+        void enter();
+        return () => {
+            isCancelled = true;
+        };
+    }, [roomId, userUuid, isLoading, isNew]);
 
-        handleJoinRoom();
-    }, [roomId, username]);
-
-    // Redirect to home if join failed
-    useEffect(() => {
-        if (joinStatus === 'failed') {
-            const timer = setTimeout(() => {
-                navigate("/");
-            }, 4000);
-
-            return () => clearTimeout(timer);
-        }
-    }, [joinStatus, navigate]);
-
-    if (joinStatus === 'loading') {
-        return <p className="p-6 text-center text-xl font-medium">Joining the room…</p>;
-    }
-
-    if (joinStatus === 'failed') {
+    if (hasFailed) {
         return (
-            <div className="mx-auto flex max-w-sm flex-col gap-3 p-6 text-center">
+            <div className="mx-auto flex max-w-sm flex-col gap-3 px-6 pt-[calc(var(--safe-top)+1.5rem)] text-center">
                 <h1 className="text-2xl font-medium">Could not join {roomId}</h1>
-                <p className="text-muted-foreground">It may be full or closed. Taking you to the open rooms.</p>
+                <p className="text-muted-foreground">It may be full or closed.</p>
                 <button
                     type="button"
                     onClick={() => navigate("/")}
@@ -72,13 +63,21 @@ const RoomContainer: React.FC<RoomContainerProps> = ({ username }) => {
         );
     }
 
-    return roomId ? (
+    if (!roomId || isLoading) {
+        return <Waiting onBack={() => navigate("/")} />;
+    }
+
+    return (
         <GameRoom
+            key={roomId}
             roomId={roomId}
             username={username}
-            roomDetails={roomDetails}
+            userUuid={userUuid}
+            entry={entry}
+            isNew={isNew}
+            fillWithBots={fillWithBots}
         />
-    ) : null;
+    );
 };
 
 export default RoomContainer;

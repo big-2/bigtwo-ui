@@ -2,32 +2,46 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSessionContext } from "../contexts/SessionContext";
 import { getStoredSession } from "../services/session";
-import { RoomResponse, addBotToRoom, removeBotFromRoom, getRoomStats } from "../services/api";
+import { addBotToRoom, removeBotFromRoom, getRoomStats } from "../services/api";
 import GameScreen from "./GameScreen";
+import type { RoomEntry } from "./RoomContainer";
 import RoomLobby from "./RoomLobby";
+import Waiting from "./Waiting";
 import { GameStart, parseGameStart } from "../hooks/useGame";
 import { WebSocketMessage } from "../types.websocket";
 import { RoomStats } from "../types.stats";
 import { ReconnectingWebSocket, ConnectionState } from "../services/websocket-reconnect";
+import { markGameFinished } from "../services/statsCache";
 import { extractSessionIdFromJWT } from "../utils/jwt";
+import { arrangeSeats, loadSeats, type PendingBot, saveSeats, SEATS } from "../utils/seats";
 import { Dialog, DialogContent, CENTERED_DIALOG } from "./ui/dialog";
 import { cn } from "../lib/utils";
 
 interface GameRoomProps {
     roomId: string;
     username: string;
-    roomDetails: RoomResponse | null;
+    userUuid: string;
+    /** Null until we have joined. */
+    entry: RoomEntry | null;
+    /** We just opened this room, so we are the only one in it. */
+    isNew: boolean;
+    fillWithBots?: BotDifficulty;
 }
 
 type MessageHandler = (message: WebSocketMessage) => void;
 export type BotDifficulty = "easy" | "ai" | "expert";
 
-/** Router state set by "Play bots" on the home page. */
+/** Router state set by the home page for a room it just opened. */
 export interface RoomLocationState {
+    isNew?: boolean;
+    /** Set by "Play bots". */
     fillWithBots?: BotDifficulty;
 }
 
 const NOTICE_MS = 5000;
+/** How long after the players the server's game can come. */
+const GAME_WAIT_MS = 1000;
+const DEAL_TIMEOUT_MS = 12_000;
 
 const normalizeBotDifficulty = (difficulty?: string): BotDifficulty => {
     const normalized = difficulty?.toLowerCase();
@@ -38,68 +52,42 @@ const normalizeBotDifficulty = (difficulty?: string): BotDifficulty => {
     return "easy";
 };
 
-const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) => {
+const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, userUuid, entry, isNew, fillWithBots }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { avatar } = useSessionContext();
     const socketRef = useRef<ReconnectingWebSocket | null>(null);
     const lastConnectionStateRef = useRef<ConnectionState | null>(null);
     const [connectionState, setConnectionState] = useState<ConnectionState>(ConnectionState.DISCONNECTED);
-    const [uuidToName, setUuidToName] = useState<Record<string, string>>({});
-    const [playerUuidsOrdered, setPlayerUuidsOrdered] = useState<string[]>([]);
-    const [hostName, setHostName] = useState<string>(roomDetails?.host_name || "");
-    const [hostUuid, setHostUuid] = useState<string | undefined>(undefined);
+    const [uuidToName, setUuidToName] = useState<Record<string, string>>(isNew ? { [userUuid]: username } : {});
+    const [playerUuidsOrdered, setPlayerUuidsOrdered] = useState<string[]>(isNew ? [userUuid] : []);
+    const [hostName, setHostName] = useState<string>("");
+    const [hostUuid, setHostUuid] = useState<string | undefined>(isNew ? userUuid : undefined);
     const [game, setGame] = useState<GameStart | null>(null);
-    const [selfUuid, setSelfUuid] = useState<string>("");
+    const [selfUuid, setSelfUuid] = useState<string>(userUuid);
     const [botUuids, setBotUuids] = useState<Set<string>>(new Set());
     const [readyPlayers, setReadyPlayers] = useState<Set<string>>(new Set());
     const [avatars, setAvatars] = useState<Record<string, string>>({});
     const [botDifficultyByUuid, setBotDifficultyByUuid] = useState<Record<string, BotDifficulty>>({});
-    const [addingBot, setAddingBot] = useState(false);
+    const [pendingBots, setPendingBots] = useState<PendingBot<BotDifficulty>[]>([]);
+    const isAskingForBot = useRef(false);
     const [roomStats, setRoomStats] = useState<RoomStats | null>(null);
-    const [connectedPlayers, setConnectedPlayers] = useState<Set<string>>(new Set());
+    const [connectedPlayers, setConnectedPlayers] = useState<Set<string>>(new Set(isNew ? [userUuid] : []));
     const [notice, setNotice] = useState<string | null>(null);
-    // Set by "Play bots": deal as soon as the bots are seated.
-    const [isAutoDealing, setIsAutoDealing] = useState(false);
+    /** Deal as soon as everyone is ready, without showing the lobby. Set by "Play bots" and "Play again". */
+    const [isDealing, setIsDealing] = useState(Boolean(fillWithBots));
+    /** The server has said who is here. */
+    const [hasPlayers, setHasPlayers] = useState(false);
+    const [awaitsGame, setAwaitsGame] = useState(false);
+    /** A tap on "I'm ready" from before the connection, which the server has yet to hear of. */
+    const earlyReady = useRef(false);
     const [connectedElsewhere, setConnectedElsewhere] = useState(false);
-
-    useEffect(() => {
-        const stored = getStoredSession();
-        if (stored?.session_id) {
-            // Extract session_id from JWT payload (this is the player identifier)
-            const sessionId = extractSessionIdFromJWT(stored.session_id);
-            if (sessionId) {
-                setSelfUuid(sessionId);
-            }
-        }
-    }, []);
 
     useEffect(() => {
         if (!notice) return;
         const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
         return () => window.clearTimeout(timer);
     }, [notice]);
-
-    // Fetch initial stats when room loads
-    useEffect(() => {
-        const loadInitialStats = async () => {
-            try {
-                const stats = await getRoomStats(roomId);
-                setRoomStats(stats);
-            } catch (error) {
-                console.error('Failed to load room stats:', error);
-                // Set default empty stats state on error (non-404 errors)
-                // 404 is expected for rooms with no games played yet
-                setRoomStats({
-                    room_id: roomId,
-                    games_played: 0,
-                    player_stats: {}
-                });
-            }
-        };
-
-        void loadInitialStats();
-    }, [roomId]);
 
     // WebSocket message handlers
     // Update handlers when dependencies change
@@ -127,6 +115,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 // Update ordered players list from server (maintains join order)
                 if (Array.isArray(playersFromServer)) {
                     setPlayerUuidsOrdered(playersFromServer);
+                    setHasPlayers(true);
                 }
 
                 setAvatars(payload?.avatars ?? {});
@@ -168,7 +157,11 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
 
                     // Update ready players from server
                     if (Array.isArray(readyPlayersFromServer)) {
-                        setReadyPlayers(new Set(readyPlayersFromServer));
+                        setReadyPlayers(new Set([...readyPlayersFromServer, ...(earlyReady.current ? [userUuid] : [])]));
+                        if (earlyReady.current && !readyPlayersFromServer.includes(userUuid)) {
+                            socketRef.current?.send(JSON.stringify({ type: "READY", payload: { is_ready: true } }));
+                        }
+                        earlyReady.current = false;
                     }
 
                     // Update connected players with type validation
@@ -278,6 +271,8 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 }
 
                 setGame(start);
+                setIsDealing(false);
+                setAwaitsGame(false);
 
                 // Clear ready states to mirror backend behavior (backend clears ready states when game starts)
                 // This ensures when players return to lobby, they see correct (empty) ready state
@@ -288,7 +283,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             MOVE_PLAYED: () => undefined,
             TURN_CHANGE: () => undefined,
             // Afterwards the server has no game for the room, so a refresh shows the lobby
-            GAME_WON: () => undefined,
+            GAME_WON: () => markGameFinished(),
 
             // The server still relays chat from older clients
             CHAT: () => undefined,
@@ -347,6 +342,8 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
 
                 console.log(`Bot removed: ${botUuid}`);
 
+                // In one go with the rest, or its seat would show a person until the next list of players
+                setPlayerUuidsOrdered((prev) => prev.filter((uuid) => uuid !== botUuid));
                 setBotUuids(prev => {
                     const newSet = new Set(prev);
                     newSet.delete(botUuid);
@@ -376,7 +373,7 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                 setRoomStats(stats);
             },
         };
-    }, [uuidToName, selfUuid, username, roomId, hostName]);
+    }, [uuidToName, selfUuid, username, userUuid, roomId, hostName]);
 
     const messageHandlers = useRef<Record<string, MessageHandler>>({});
 
@@ -396,7 +393,9 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     };
 
     // Establish WebSocket connection with automatic reconnection
+    const hasJoined = entry !== null;
     useEffect(() => {
+        if (!hasJoined) return;
         console.log(`Establishing WebSocket connection to room ${roomId}...`);
 
         const stored = getStoredSession();
@@ -448,17 +447,24 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
             socket.close();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [roomId]);
+    }, [roomId, hasJoined]);
     // Note: username is intentionally omitted - it's only used as a fallback if session_id
     // cannot be extracted. WebSocket authentication uses session_id (from localStorage JWT).
     // Including username would cause unnecessary reconnections when it changes.
 
-    // Update host name from room details
     useEffect(() => {
-        if (roomDetails?.host_name) {
-            setHostName(roomDetails.host_name);
-        }
-    }, [roomDetails]);
+        if (!entry) return;
+        setHostName(entry.details.host_name);
+        setRoomStats(entry.stats);
+        setAwaitsGame(entry.hasGame);
+    }, [entry]);
+
+    // The game comes right after the players. A game that has ended since does not come at all.
+    useEffect(() => {
+        if (!awaitsGame || !hasPlayers) return;
+        const timer = window.setTimeout(() => setAwaitsGame(false), GAME_WAIT_MS);
+        return () => window.clearTimeout(timer);
+    }, [awaitsGame, hasPlayers]);
 
     const handleToggleReady = () => {
         if (!currentUserUuid) {
@@ -487,6 +493,8 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     is_ready: newReadyState
                 }
             }));
+        } else {
+            earlyReady.current = newReadyState;
         }
     };
 
@@ -504,21 +512,33 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
         }));
     };
 
-    const handleAddBot = useCallback(async (difficulty: BotDifficulty): Promise<boolean> => {
-        setAddingBot(true);
-        const bot = await addBotToRoom(roomId, difficulty);
-        setAddingBot(false);
+    /** Shows the bot in its seat at once. The server is asked for one bot at a time. */
+    const handleAddBot = (level: BotDifficulty, seat: number) =>
+        setPendingBots((bots) => (bots.some((bot) => bot.seat === seat) ? bots : [...bots, { seat, level }]));
 
-        if (!bot) {
-            setNotice("Could not add the bot. Please try again.");
-            return false;
-        }
-        setBotDifficultyByUuid((prev) => ({
-            ...prev,
-            [bot.uuid]: normalizeBotDifficulty(bot.difficulty),
-        }));
-        return true;
-    }, [roomId]);
+    const nextBot = pendingBots.find(({ uuid }) => !uuid);
+    useEffect(() => {
+        if (!entry || !nextBot || isAskingForBot.current) return;
+        isAskingForBot.current = true;
+        void addBotToRoom(roomId, nextBot.level).then((bot) => {
+            isAskingForBot.current = false;
+            if (!bot) setNotice("Could not add the bot. Please try again.");
+            setPendingBots((bots) =>
+                bots.flatMap((other) => {
+                    if (other.seat !== nextBot.seat) return [other];
+                    return bot ? [{ ...other, uuid: bot.uuid, name: bot.name }] : [];
+                })
+            );
+        });
+    }, [entry, nextBot, roomId]);
+
+    // Seated, so no longer pending. Otherwise it would come back after being removed.
+    useEffect(() => {
+        setPendingBots((bots) => {
+            const left = bots.filter(({ uuid }) => !uuid || !playerUuidsOrdered.includes(uuid));
+            return left.length === bots.length ? bots : left;
+        });
+    }, [pendingBots, playerUuidsOrdered]);
 
     const handleRemoveBot = useCallback(async (botUuid: string) => {
         try {
@@ -562,29 +582,47 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
 
     // "Play bots" on the home page lands here with a difficulty: fill the table, then deal.
     const isConnected = connectionState === ConnectionState.CONNECTED;
-    const fillWithBots = (location.state as RoomLocationState | null)?.fillWithBots;
     useEffect(() => {
-        if (!fillWithBots || !isConnected) return;
+        // Forget the request, so that going back or refreshing does not repeat it
+        if (location.state) navigate(location.pathname, { replace: true, state: null });
+    }, [location.pathname, location.state, navigate]);
 
-        // Forget the request first, so that going back or refreshing does not repeat it
-        navigate(location.pathname, { replace: true, state: null });
-
+    const hasFilled = useRef(false);
+    useEffect(() => {
+        if (!fillWithBots || !isConnected || hasFilled.current) return;
+        hasFilled.current = true;
         const fillTable = async () => {
-            for (let seat = 0; seat < 3; seat++) {
-                if (!(await handleAddBot(fillWithBots))) return;
+            for (let seat = 1; seat < SEATS; seat++) {
+                if (!(await addBotToRoom(roomId, fillWithBots))) {
+                    setNotice("Could not add the bot. Please try again.");
+                    setIsDealing(false);
+                    return;
+                }
             }
             socketRef.current?.send(JSON.stringify({ type: "READY", payload: { is_ready: true } }));
-            setIsAutoDealing(true);
         };
         void fillTable();
-    }, [fillWithBots, handleAddBot, isConnected, location.pathname, navigate]);
+    }, [fillWithBots, isConnected, roomId]);
 
+    const hasAskedToStart = useRef(false);
     useEffect(() => {
-        if (isAutoDealing && canStartGame && isHost) {
-            setIsAutoDealing(false);
+        if (!isDealing) {
+            hasAskedToStart.current = false;
+        } else if (canStartGame && isHost && !hasAskedToStart.current) {
+            hasAskedToStart.current = true;
             handleStartGame();
         }
-    }, [canStartGame, isAutoDealing, isHost]);
+    }, [canStartGame, isDealing, isHost]);
+
+    // What was on screen stays until the deal, so give up on one that does not come.
+    useEffect(() => {
+        if (!isDealing) return;
+        const timer = window.setTimeout(() => {
+            setIsDealing(false);
+            setNotice("Could not deal. Please try again.");
+        }, DEAL_TIMEOUT_MS);
+        return () => window.clearTimeout(timer);
+    }, [isDealing]);
 
     const handleReturnToLobby = () => {
         console.log("Returning to lobby view");
@@ -603,9 +641,9 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
 
     // Against bots there is nobody else to wait for.
     const handlePlayAgain = () => {
-        handleReturnToLobby();
+        if (isDealing) return;
         socketRef.current?.send(JSON.stringify({ type: "READY", payload: { is_ready: true } }));
-        setIsAutoDealing(true);
+        setIsDealing(true);
     };
     const canPlayAgain = isHost && humanPlayers.length === 1 && playerUuids.length === 4;
 
@@ -645,7 +683,17 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
     // Our own choice shows at once, and still shows if the server does not store avatars yet
     const seatAvatars = currentUserUuid && avatar ? { ...avatars, [currentUserUuid]: avatar } : avatars;
 
+    // Kept here rather than in the lobby, so that a game in between changes nobody's seat
+    const seatsRef = useRef<(string | null)[] | null>(null);
+    seatsRef.current ??= loadSeats(roomId);
+    if (hasPlayers || isNew) {
+        seatsRef.current = arrangeSeats(seatsRef.current, playerUuids, botUuids, pendingBots);
+    }
+    const seats = seatsRef.current;
+    useEffect(() => saveSeats(roomId, seats), [roomId, seats]);
+
     const headerProps = { connectionState, notice };
+    const isLobbyKnown = isNew || (hasPlayers && !awaitsGame);
 
     return (
         <>
@@ -664,12 +712,17 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     onReturnToLobby={handleReturnToLobby}
                     onPlayAgain={canPlayAgain ? handlePlayAgain : undefined}
                     onExit={() => navigate("/")}
+                    isDealing={isDealing}
                 />
+            ) : isDealing || !isLobbyKnown ? (
+                <Waiting isTable={isDealing} onBack={handleLeaveRoom} />
             ) : (
                 <RoomLobby
                     {...headerProps}
                     roomId={roomId}
                     players={playerUuids}
+                    seats={seats}
+                    pendingBots={pendingBots}
                     mapping={seatNames}
                     avatars={seatAvatars}
                     botUuids={botUuids}
@@ -679,7 +732,6 @@ const GameRoom: React.FC<GameRoomProps> = ({ roomId, username, roomDetails }) =>
                     currentUserUuid={currentUserUuid}
                     hostUuid={derivedHostUuid}
                     roomStats={roomStats}
-                    isAddingBot={addingBot}
                     canStartGame={canStartGame}
                     onAddBot={handleAddBot}
                     onRemoveBot={handleRemoveBot}

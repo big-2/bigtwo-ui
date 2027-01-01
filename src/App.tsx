@@ -3,7 +3,6 @@ import { Routes, Route, Navigate, useLocation, useParams } from "react-router-do
 import Home from "./components/Home";
 import RoomContainer from "./components/RoomContainer";
 import Header from "./components/Header";
-import { useSessionContext } from "./contexts/SessionContext";
 import SeoHead from "./components/SeoHead";
 import {
     CapsaBantingPage,
@@ -21,7 +20,7 @@ import OfflinePage from "./components/OfflinePage";
 import PrivacyPage from "./components/PrivacyPage";
 import { cn } from "./lib/utils";
 
-const RoomPage: React.FC<{ username: string }> = ({ username }) => {
+const RoomPage = () => {
     const { roomId } = useParams<{ roomId: string }>();
 
     return (
@@ -32,26 +31,15 @@ const RoomPage: React.FC<{ username: string }> = ({ username }) => {
                 canonicalPath={roomId ? `/room/${roomId}` : "/"}
                 robots="noindex, nofollow"
             />
-            <RoomContainer username={username} />
+            <RoomContainer />
         </>
     );
 };
 
 const App: React.FC = () => {
-    const { username, isLoading } = useSessionContext();
     const location = useLocation();
-    const isOffline = location.pathname === "/offline";
     // Rooms and offline games are full screen, with a header of their own.
-    const isFullScreen = isOffline || location.pathname.startsWith("/room/");
-
-    // Offline games need no session, so they do not wait for one.
-    if (isLoading && !isOffline) {
-        return (
-            <div className="flex min-h-dvh items-center justify-center bg-background text-foreground">
-                <p className="text-xl font-medium">Loading…</p>
-            </div>
-        );
-    }
+    const isFullScreen = location.pathname === "/offline" || location.pathname.startsWith("/room/");
 
     return (
         <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -73,7 +61,7 @@ const App: React.FC = () => {
                     <Route path="/me/stats" element={<MyStatsPage />} />
                     <Route path="/privacy" element={<PrivacyPage />} />
                     <Route path="/offline" element={<OfflinePage />} />
-                    <Route path="/room/:roomId" element={<RoomPage username={username} />} />
+                    <Route path="/room/:roomId" element={<RoomPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
             </div>

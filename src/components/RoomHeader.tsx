@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { cn } from "../lib/utils";
 import { ConnectionState } from "../services/websocket-reconnect";
 import SettingsButton from "./SettingsButton";
 
@@ -32,7 +33,14 @@ const RoomHeader = ({ backLabel, onBack, connectionState, notice }: RoomHeaderPr
             {/* Over the page rather than in it, so that a message moves nothing */}
             <div role="status" className="flex min-w-0 flex-1 justify-center">
                 {message && (
-                    <p className="rounded-2xl bg-primary px-4 py-2 text-center text-sm font-medium leading-tight text-primary-foreground shadow-lg">
+                    <p
+                        key={message}
+                        className={cn(
+                            "rounded-2xl bg-primary px-4 py-2 text-center text-sm font-medium leading-tight text-primary-foreground shadow-lg",
+                            // Most reconnects are over before anyone needs to know
+                            connectionState === ConnectionState.RECONNECTING && "late"
+                        )}
+                    >
                         {message}
                     </p>
                 )}

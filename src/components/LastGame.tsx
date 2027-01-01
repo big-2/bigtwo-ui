@@ -5,7 +5,7 @@ import { knownMistakes } from "../hooks/useMistakes";
 import { cardsLeft, reviewSource } from "../offline/reviewSource";
 import { loadGames } from "../offline/storage";
 import { getMyRecentGames } from "../services/api";
-import { cachedStats } from "../services/statsCache";
+import { cachedLastGame, cacheLastGame } from "../services/statsCache";
 import type { PlayerRecentGameSummary } from "../types.profile";
 import { ReviewDialog } from "./GameReview";
 
@@ -15,22 +15,25 @@ const LastGame = ({ isCutOff }: { isCutOff: boolean }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [local] = useState(() => loadGames().finished[0]);
     const [online, setOnline] = useState<PlayerRecentGameSummary | undefined>(
-        () => cachedStats(userUuid, "all")?.recentGames.games[0]
+        () => cachedLastGame(userUuid)
     );
 
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        if (isCutOff) return;
+        if (isCutOff || !userUuid) return;
         let isCancelled = false;
         getMyRecentGames(1)
-            .then(({ games }) => !isCancelled && setOnline(games[0]))
+            .then(({ games }) => {
+                cacheLastGame(userUuid, games[0]);
+                if (!isCancelled) setOnline(games[0]);
+            })
             .catch(() => {}) // Already logged. The row is a shortcut, so nothing is lost without it.
             .finally(() => !isCancelled && setIsLoading(false));
         return () => {
             isCancelled = true;
         };
-    }, [isCutOff]);
+    }, [isCutOff, userUuid]);
 
     // The server's copy of an offline game can be a moment newer, but this device's works without a connection.
     const isLocal =
@@ -42,7 +45,7 @@ const LastGame = ({ isCutOff }: { isCutOff: boolean }) => {
 
     const describe = () => {
         if (!gameId) {
-            return !isCutOff && isLoading ? "Looking for your last game…" : "Finish a game to see how you played";
+            return !isCutOff && isLoading ? "\u00a0" : "Finish a game to see how you played";
         }
         const left = isLocal ? cardsLeft(local) : online!.cards_remaining;
         return left === 0 ? "You won" : `You had ${left} ${left === 1 ? "card" : "cards"} left`;

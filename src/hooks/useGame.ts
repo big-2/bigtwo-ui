@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { GameSocket } from "../services/websocket-reconnect";
 import { WebSocketMessage } from "../types.websocket";
 import { readHand, sortByRank } from "../utils/bigTwoHands";
@@ -284,8 +284,9 @@ export const useGame = ({ socket, uuid, initialGame, speedRate, motion }: UseGam
         };
     }, [motion, playBack, socket, stopPlayback, update, uuid]);
 
-    // The first deal: this component mounts because of it, so nothing announced it.
-    useEffect(() => {
+    // The first deal: this component mounts because of it, so nothing announced it. Before the first
+    // paint, or the whole hand would show for a moment before it is dealt.
+    useLayoutEffect(() => {
         if (isNewDeal(initialGame)) {
             motion.beforeDeal();
             update(() => ({}));

@@ -37,8 +37,11 @@ const NavLinks = ({ className, hasIcons }: { className?: string; hasIcons?: bool
     </>
 );
 
+/** From the last time this header was on screen. */
+let lastCount: number | null = null;
+
 const Header = () => {
-    const [onlineCount, setOnlineCount] = useState<number | null>(null);
+    const [onlineCount, setOnlineCount] = useState(lastCount);
     const { pathname } = useLocation();
     const isOnline = useOnline();
 
@@ -49,6 +52,7 @@ const Header = () => {
         const fetchOnlineCount = async () => {
             const count = await getOnlinePlayers();
             if (count !== null) {
+                lastCount = count;
                 setOnlineCount(count);
             }
         };

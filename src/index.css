@@ -142,6 +142,19 @@
   .press {
     transition: background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s, transform 0.1s;
   }
+  /* Most requests are answered sooner than this, and a button that dims for a moment looks like a flicker. */
+  .press:disabled {
+    transition-delay: 0s, 0s, 0s, 0.5s, 0s;
+  }
+  /* Text about waiting. Most waits are over before it starts to show, so it never flashes past. */
+  .late {
+    animation: late 0.8s ease-in 1.2s both;
+  }
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
   .press:active:not(:disabled) {
     transform: scale(0.97);
   }

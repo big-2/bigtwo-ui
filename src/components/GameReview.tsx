@@ -110,7 +110,7 @@ const Table = ({ title, review, board, winChance, isMistake, isShown }: TablePro
                 <h3 className="truncate text-xl font-semibold leading-tight">{title}</h3>
                 <p className="whitespace-nowrap text-muted-foreground">
                     <span className={cn("figures inline-block min-w-[4ch] text-right text-[32px] font-bold leading-none", isMistake ? "text-destructive" : "text-foreground")}>
-                        {winChance === null ? "…" : `${Math.round(winChance * 100)}%`}
+                        {winChance === null ? "\u00a0" : `${Math.round(winChance * 100)}%`}
                     </span>{" "}
                     to win
                 </p>
@@ -292,9 +292,11 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
             <Steady others={[`${outcome} ${turns.length} mistakes in ${turns.length} choices.`]}>
                 <p className="text-muted-foreground" role="status">
                     {outcome}{" "}
-                    {checked < turns.length
-                        ? `Checked ${checked} of ${turns.length} choices.`
-                        : `${mistakes === 0 ? "No" : mistakes} ${mistakes === 1 ? "mistake" : "mistakes"} in ${turns.length} ${turns.length === 1 ? "choice" : "choices"}.`}
+                    {checked < turns.length ? (
+                        <span className="late">{`Checked ${checked} of ${turns.length} choices.`}</span>
+                    ) : (
+                        `${mistakes === 0 ? "No" : mistakes} ${mistakes === 1 ? "mistake" : "mistakes"} in ${turns.length} ${turns.length === 1 ? "choice" : "choices"}.`
+                    )}
                 </p>
             </Steady>
 
@@ -333,7 +335,9 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
                           ? "Mistake"
                           : result
                             ? "About as good as Expert"
-                            : "Different from Expert"}
+                            : hasFailed
+                              ? "Different from Expert"
+                              : "\u00a0"}
                 </h2>
                 <Steady className="md:text-lg" others={[LONGEST_REASON]}>
                     {!result && hasFailed ? (
@@ -344,7 +348,9 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
                             </Button>
                         </div>
                     ) : (
-                        <p className="max-w-[62ch]">{result?.reason ?? "Working out the win chances…"}</p>
+                        <p key={result ? "reason" : "waiting"} className={cn("max-w-[62ch]", !result && "late")}>
+                            {result?.reason ?? "Working out the win chances"}
+                        </p>
                     )}
                 </Steady>
             </div>
@@ -373,7 +379,7 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
                         <span className="flex items-baseline justify-between gap-2">
                             <span className="truncate font-semibold">{name}</span>
                             <span className="figures text-[28px] font-semibold leading-8">
-                                {chance === undefined ? "…" : `${Math.round(chance * 100)}%`}
+                                {chance === undefined ? "\u00a0" : `${Math.round(chance * 100)}%`}
                                 <span className="sr-only"> to win</span>
                             </span>
                         </span>
@@ -477,7 +483,7 @@ const ReviewLoader = ({ source = SERVER, findGameId, sequence }: ReviewLoaderPro
 
     switch (state.stage) {
         case "loading":
-            return <p role="status">Loading the game…</p>;
+            return <p role="status" className="late">Loading the game</p>;
         case "unavailable":
             return <p>This game can’t be reviewed. Only games finished since reviews were added have the cards saved.</p>;
         case "failed":
