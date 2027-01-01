@@ -113,6 +113,12 @@
     min-height: 100dvh;
     -webkit-tap-highlight-color: transparent;
   }
+  /* No waiting for a double tap, which can lose the first of two quick taps. Pinch zoom stays. */
+  body,
+  a,
+  button {
+    touch-action: manipulation;
+  }
   :focus-visible {
     outline: 3px solid hsl(var(--ring));
     outline-offset: 2px;
