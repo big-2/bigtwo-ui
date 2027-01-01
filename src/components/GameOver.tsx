@@ -109,26 +109,24 @@ const GameOver = ({
             return {
                 title: hasWon ? "Biggest slip" : "Costliest move",
                 text: `${made.length ? "" : "You passed. "}Expert would ${moveText(turn.other, "play", "pass")}, for a ${Math.round(result.other_win_chance * 100)}% chance to win instead of ${Math.round(result.made_win_chance * 100)}%.`,
-                button: mistakes.length === 1 ? "Review the mistake" : `Review ${mistakes.length} mistakes`,
             };
         }
         if (check.stage === "done") {
             return {
                 title: "No clear mistakes",
                 text: "Nothing you did cost you much. See where the Expert differs.",
-                button: "Review my moves",
             };
         }
         return {
             title: "How did you play?",
             text:
                 check.stage === "checking"
-                    ? "Checking your moves against the Expert…"
+                    ? "Checking your moves against the Expert."
                     : "See what the Expert would have played on your turns.",
-            button: "Review my moves",
         };
     };
-    const { title, text, button } = describeCheck();
+    const { title, text } = describeCheck();
+    const isChecking = check.stage === "checking";
 
     return (
         <>
@@ -173,7 +171,9 @@ const GameOver = ({
                             )}
                         </div>
                         <Steady className="min-w-0 flex-1" others={[<Advice title="" text={LONGEST_TEXT} />]}>
-                            <Advice title={title} text={text} />
+                            <div key={isChecking ? "checking" : "checked"} className={cn(isChecking && "late")}>
+                                <Advice title={title} text={text} />
+                            </div>
                         </Steady>
                     </div>
                     <button
@@ -181,7 +181,7 @@ const GameOver = ({
                         onClick={() => onReviewingChange(true)}
                         className="press h-[54px] rounded-[14px] bg-low text-[17px] font-semibold text-background"
                     >
-                        {button}
+                        Review my moves
                     </button>
                 </section>
 

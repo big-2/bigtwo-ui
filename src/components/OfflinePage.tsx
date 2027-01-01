@@ -69,8 +69,31 @@ const Playing = ({ game, notice, onPlayAgain, onExit }: PlayingProps) => {
 const OfflinePage = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const [game, setGame] = useState<LocalGame | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+
+    const start = (record: GameRecord) => {
+        saveGame(record);
+        return new LocalGame(record, {
+            chooseExpert,
+            save: (played) => {
+                saveGame(played);
+                if (played.finishedAt !== null) void syncGames();
+            },
+            // Ahead of the review, which asks for the same turns.
+            onChoice: (played, sequence) => void reviewTurn(played, sequence).catch(() => {}),
+            onExpertFailed: () => setNotice("Expert didn’t load. The bots are playing Easy."),
+        });
+    };
+
+    // The home page sends a level to deal, or asks to go on with the unfinished game. That game is the
+    // first thing to show, without this page's own list before it.
+    const [game, setGame] = useState<LocalGame | null>(() => {
+        const request = location.state as OfflineRequest | null;
+        const { current } = loadGames();
+        if (request?.resume && current) return start(current);
+        // With a game to resume, the page explains that a new one replaces it.
+        return request?.level && !current ? start(deal(request.level)) : null;
+    });
     const [reviewing, setReviewing] = useState<GameRecord | null>(null);
     const reviewingSource = useMemo(() => reviewing && reviewSource(reviewing), [reviewing]);
     // A sync can add and mark games, so the list is read again after one.
@@ -83,37 +106,14 @@ const OfflinePage = () => {
     }, []);
 
     const open = (record: GameRecord) => {
-        saveGame(record);
         setNotice(null);
-        setGame(
-            new LocalGame(record, {
-                chooseExpert,
-                save: (played) => {
-                    saveGame(played);
-                    if (played.finishedAt !== null) void syncGames();
-                },
-                // Ahead of the review, which asks for the same turns.
-                onChoice: (played, sequence) => void reviewTurn(played, sequence).catch(() => {}),
-                onExpertFailed: () => setNotice("Expert didn’t load. The bots are playing Easy."),
-            })
-        );
+        setGame(start(record));
     };
 
-    // The home page sends a level to deal, or asks to go on with the unfinished game.
-    const request = location.state as OfflineRequest | null;
+    // Forget the request, so that going back or refreshing does not repeat it
     useEffect(() => {
-        if (!request) return;
-        // Forget the request first, so that going back or refreshing does not repeat it
-        navigate(location.pathname, { replace: true, state: null });
-        const { current } = loadGames();
-        if (request.resume && current) {
-            open(current);
-        } else if (request.level && !current) {
-            // With a game to resume, the page explains that a new one replaces it.
-            open(deal(request.level));
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [request]);
+        if (location.state) navigate(location.pathname, { replace: true, state: null });
+    }, [location.pathname, location.state, navigate]);
 
     return (
         <>

@@ -1,5 +1,6 @@
 /**
- * Fails when a tap, or something that loads, moves or resizes anything that stays on screen.
+ * Fails when a tap, or something that loads, moves or resizes anything that stays on screen, and when
+ * text shows for a moment and goes again by itself, such as "Loading" or a screen on the way to another.
  *
  *   npm run check:steady
  *
@@ -12,6 +13,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { FakeRoom } from "./fake-room.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const TEMP = fs.mkdtempSync(path.join(os.tmpdir(), "steady-"));
@@ -31,7 +33,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Made-up server answers, slow enough for the page to show without them first
 
 const base64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-const TOKEN = `${base64({ alg: "none" })}.${base64({ session_id: "me", username: "test-otter", exp: 4102444800 })}.x`;
+// Every browser plays as the same person, in a room of its own. The end of the token tells them apart.
+const TOKEN = `${base64({ alg: "none" })}.${base64({ session_id: "me", username: "test-otter", exp: 4102444800 })}`;
+let sessions = 0;
+/** How long an answer takes, and a message in a room. */
+const ANSWER_MS = 300;
+const MESSAGE_MS = 120;
+const rooms = new Map();
+const roomOf = (token = "") => rooms.get(token) ?? rooms.set(token, new FakeRoom(MESSAGE_MS)).get(token);
 const MISTAKES = [1, 0, 2, 1, 1, 0, 1, 0, 2, 0, 3, 2, 4, 2, 3, 1, 4, 3, 2, 5, 3, 2, 3, 4, 2];
 const TAGS = ["split_set", "held_two", "too_low", "broke_five_card", "should_pass"];
 
@@ -58,7 +67,7 @@ const answer = (url) => {
     const isFew = filter === "human_only";
     switch (url.pathname) {
         case "/session":
-            return { session_id: TOKEN, username: "test-otter" };
+            return { session_id: `${TOKEN}.${++sessions}`, username: "test-otter" };
         case "/session/validate":
             return { avatar: null };
         case "/rooms":
@@ -69,6 +78,8 @@ const answer = (url) => {
                 is_connected: false,
                 has_active_game: true,
             };
+        case "/room/quietfox/stats":
+            return null;
         case "/online":
             return { online_players: 3 };
         case "/player/me/stats":
@@ -110,12 +121,32 @@ const answer = (url) => {
     return null;
 };
 
+const answerRoom = async (request, url) => {
+    const room = roomOf(request.headers.authorization?.slice("Bearer ".length));
+    const details = { id: room.id, host_name: "test-otter", status: "ONLINE", player_count: room.players.length };
+    const bot = url.pathname.match(/^\/room\/quietfox\/bot\/?(.*)$/);
+    if (bot && request.method === "POST") {
+        let body = "";
+        for await (const chunk of request) body += chunk;
+        return room.addBot(JSON.parse(body).difficulty);
+    }
+    await sleep(ANSWER_MS);
+    if (bot) return room.removeBot(bot[1]) ?? {};
+    if (url.pathname === "/room/current" && room.players.length > 1) {
+        return { room: details, is_connected: false, has_active_game: room.hasGame };
+    }
+    return url.pathname === "/room" || url.pathname === "/room/quietfox/join" ? details : undefined;
+};
+
 const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     if (url.pathname.startsWith("/api/")) {
         url.pathname = url.pathname.slice(4);
-        const body = answer(url);
-        await sleep(url.pathname.endsWith("tendencies") ? 700 : 300);
+        let body = url.pathname.startsWith("/room") ? await answerRoom(request, url) : undefined;
+        if (body === undefined) {
+            body = answer(url);
+            await sleep(url.pathname.endsWith("tendencies") ? 700 : ANSWER_MS);
+        }
         response.writeHead(body ? 200 : 404, { "content-type": "application/json" });
         return response.end(JSON.stringify(body));
     }
@@ -126,6 +157,8 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
     fs.createReadStream(file).pipe(response);
 });
+
+server.on("upgrade", (request, socket) => roomOf(request.headers["sec-websocket-protocol"]).connect(request, socket));
 
 // Runs in the page
 
@@ -175,7 +208,35 @@ const IN_PAGE = `(() => {
         start: () => { found = new Map(); before = new Map(visible().map((e) => [e, e.getBoundingClientRect()])); },
         stop: () => { compare(); before = null; return [...found.values()]; },
     };
-    const tick = () => { compare(); requestAnimationFrame(tick); };
+
+    // Text that came and went without a tap in between. In a game the moves do that by design.
+    const FLASH_MS = 900;
+    let shown = new Map();
+    let lastTap = 0;
+    let flashes = new Set();
+    const isFaint = (e) => {
+        const late = e.closest(".late");
+        return late !== null && Number(getComputedStyle(late).opacity) < 0.2;
+    };
+    const readText = (now) => {
+        const next = new Map();
+        if (document.body && !document.querySelector("[data-hand-card]")) {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                const text = walker.currentNode.data.replace(/\\s+/g, " ").trim();
+                const e = walker.currentNode.parentElement;
+                if (!/[a-z]{3}/i.test(text) || e.closest("script, style, .sr-only") || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || isFaint(e)) continue;
+                next.set(text, shown.get(text) ?? now);
+            }
+        }
+        for (const [text, since] of shown) {
+            if (!next.has(text) && now - since < FLASH_MS && lastTap <= since) flashes.add(JSON.stringify(text.slice(0, 60)) + " showed for " + Math.round(now - since) + " ms");
+        }
+        shown = next;
+    };
+    window.steady.flashes = () => { const all = [...flashes]; flashes = new Set(); return all; };
+    window.steady.tapped = () => { lastTap = performance.now(); };
+    const tick = () => { compare(); readText(performance.now()); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
 })()`;
 
@@ -232,10 +293,14 @@ const parts = {
         for (const level of ["AI", "Expert", "Easy"]) await tap(`/^${level}$/`);
     },
 
-    async game({ open, go, watch, tap, run, until, count }) {
-        await open("/offline", "/New game/");
-        await go("/^Easy$/");
+    async game({ open, go, watch, tap, run, until, count, noFlashes }) {
+        // As the home page deals one without a connection: straight to the table
+        await open("/", "/test-otter/");
+        await run(`history.replaceState({ usr: { level: "easy" }, key: "deal" }, "", "/offline"), setTimeout(() => location.reload())`);
+        await sleep(300);
         await until("document.querySelector('[data-hand-card]')");
+        if (await run("/New game/.test(document.body.innerText)")) throw new Error("The list of games showed first");
+        await noFlashes("dealing without a connection");
         let isReviewed = false;
         for (const end = Date.now() + 90_000; Date.now() < end; ) {
             await watch("the bots playing", 120);
@@ -274,6 +339,59 @@ const parts = {
         }
     },
 
+    /** A table with bots on the server: in, a game, another game, out and back in. */
+    async bots({ open, go, until, run, noFlashes, watch }) {
+        const hand = "document.querySelector('[data-hand-card]')";
+        const play = async () => {
+            await until(hand);
+            await run(`steady.tapped(), ${hand}.click()`);
+            await go("/^Play .+/");
+            await until(find("/^Play again$/"));
+        };
+        await open("/", "/test-otter/");
+        await sleep(1000);
+        await go("/^Deal me in$/");
+        await play();
+        await noFlashes("dealing from the home page");
+        await sleep(1000);
+        await go("/^Play again$/");
+        await until(hand);
+        await noFlashes("playing again");
+        await go("/^Leave game/");
+        await go("/^Leave$/");
+        await go("/^Back to your table/");
+        await until(hand);
+        await noFlashes("coming back to a game");
+        await play();
+        await go("/^Back to room/");
+        await until("/quietfox/.test(document.body.innerText)");
+        await watch("the room after a game", 1000);
+    },
+
+    async friends({ open, go, until, run, tap, watch }) {
+        const seatOf = (text) => run(`[...document.querySelectorAll("main ul > li")].findIndex((li) => /${text}/.test(li.innerText))`);
+        const add = async (level, seat) => {
+            const button = `document.querySelectorAll("main ul > li")[${seat}].querySelector('[aria-label="Add ${level} bot"]')`;
+            await tap("//", `adding a bot to seat ${seat + 1}`, button, 800);
+            const found = await seatOf(`${level} bot`);
+            if (found !== seat) throw new Error(`The ${level} bot sat in seat ${found + 1}, not ${seat + 1}`);
+        };
+        await open("/", "/test-otter/");
+        await sleep(1000);
+        await go("/Play with friends/");
+        await until("/quietfox/.test(document.body.innerText)");
+        await watch("the room opening", 1000);
+        await add("Expert", 3);
+        await add("Easy", 1);
+        await add("AI", 2);
+        await tap("/^Remove bot-/", "Remove", undefined, 800);
+        await add("Easy", 1);
+        await tap("/^I.m ready$/", "ready", undefined, 500);
+        await go("/^Deal$/");
+        await until("document.querySelector('[data-hand-card]')");
+        await watch("the deal", 300);
+    },
+
     async progress({ open, watch, tap }) {
         await open("/me/stats", "/Your games/");
         await watch("the moves being checked", 2200);
@@ -305,17 +423,22 @@ const check = async (screen, part, port) => {
             }
             throw new Error(`Waited too long for ${expression}\n${await run("document.body.innerText.slice(0, 600)")}`);
         };
+        const noFlashes = async (what) => {
+            const moved = await run("steady.flashes()");
+            if (moved.length) problems.push({ what, moved });
+        };
         const watch = async (what, ms = WATCH_MS, action) => {
             await run("steady.start()");
-            if (action) await run(action);
+            if (action) await run(`steady.tapped(), ${action}`);
             await sleep(ms);
             const moved = await run("steady.stop()");
             if (moved.length) problems.push({ what, moved });
+            await noFlashes(what);
         };
         /** Something that leads to another screen, or that changes this one on purpose. */
         const go = async (pattern) => {
             await until(find(pattern));
-            await run(`(${find(pattern)}).click()`);
+            await run(`steady.tapped(), (${find(pattern)}).click()`);
             await sleep(100);
         };
         const tap = async (pattern, what = pattern, element = find(pattern), ms) => {
@@ -328,7 +451,8 @@ const check = async (screen, part, port) => {
             await until(`${text}.test(document.body?.innerText) && document.fonts.status === "loaded"`);
         };
         const count = (selector) => run(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
-        await parts[part]({ open, go, watch, tap, run, until, count });
+        await parts[part]({ open, go, watch, tap, run, until, count, noFlashes });
+        await noFlashes("the end");
         if (await run("document.documentElement.scrollWidth > innerWidth")) {
             problems.push({ what: "the page", moved: ["is wider than the screen"] });
         }
@@ -360,7 +484,8 @@ const main = async () => {
         // The long ones first, so that the short ones fill the gaps
         .sort(([, a], [, b]) => (b === "game") - (a === "game"));
     let failures = 0;
-    let port = 9500;
+    // Apart for each PORT, so that two checks can run side by side
+    let port = 5400 + server.address().port;
     // Two at a time: each one is a browser
     const work = async () => {
         for (let job = jobs.shift(); job; job = jobs.shift()) {
@@ -376,7 +501,7 @@ const main = async () => {
     await Promise.all([work(), work()]);
     server.close();
     fs.rmSync(TEMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    console.log(failures ? `\n${failures} steps moved something that should stay put.` : "\nNothing moved.");
+    console.log(failures ? `\n${failures} steps moved or flashed something.` : "\nNothing moved or flashed.");
     process.exit(failures ? 1 : 0);
 };
 

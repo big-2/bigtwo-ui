@@ -26,6 +26,8 @@ type RoomListItem = RoomResponse & {
 };
 
 const SEATS = 4;
+/** The tables from the last visit to this page, shown until the new ones are here. */
+let lastRooms: RoomListItem[] | null = null;
 const ROW_BUTTON = "press h-11 flex-shrink-0 rounded-[10px] px-[18px] text-base font-medium disabled:opacity-60";
 
 const FAN = ["TS", "JS", "QS", "KS", "AS"];
@@ -53,8 +55,9 @@ const TileCards = () => (
 
 const Home: React.FC = () => {
     const navigate = useNavigate();
-    const { username, userUuid, avatar, createNewSession } = useSessionContext();
-    const [rooms, setRooms] = useState<RoomListItem[] | null>(null);
+    const { isLoading, username, userUuid, avatar, createNewSession } = useSessionContext();
+    const [rooms, setRooms] = useState<RoomListItem[] | null>(lastRooms);
+    const [hasLoaded, setHasLoaded] = useState(false);
     const [isBusy, setIsBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isPickingSeal, setIsPickingSeal] = useState(false);
@@ -63,11 +66,15 @@ const Home: React.FC = () => {
 
     const isOnline = useOnline();
     // No session means the server could not be reached.
-    const isCutOff = !isOnline || !userUuid;
+    const isCutOff = !isOnline || (!userUuid && !isLoading);
 
     const fetchRooms = useCallback(async () => {
         const [availableRooms, currentRoom] = await Promise.all([getRooms(), getCurrentRoom()]);
 
+        const others = availableRooms.filter((room) => room.id !== currentRoom?.room.id);
+        // Not an empty list: the message about it would flash if there is a table by then
+        lastRooms = others.length > 0 ? others : null;
+        setHasLoaded(true);
         if (!currentRoom || !(currentRoom.has_active_game || currentRoom.room.player_count < SEATS)) {
             setRooms(availableRooms);
             return;
@@ -80,10 +87,10 @@ const Home: React.FC = () => {
     }, []);
 
     useEffect(() => {
-        if (!isCutOff) {
+        if (!isCutOff && userUuid) {
             void fetchRooms();
         }
-    }, [fetchRooms, isCutOff]);
+    }, [fetchRooms, isCutOff, userUuid]);
 
     const handleCreateRoom = async (state?: RoomLocationState) => {
         setIsBusy(true);
@@ -91,7 +98,7 @@ const Home: React.FC = () => {
         const room = await createRoom(userUuid);
         setIsBusy(false);
         if (room) {
-            navigate(`/room/${room.id}`, { state });
+            navigate(`/room/${room.id}`, { state: { ...state, isNew: true } satisfies RoomLocationState });
         } else {
             setError("Could not open a table. Please try again.");
         }
@@ -101,7 +108,20 @@ const Home: React.FC = () => {
     const isPlayable = (level: BotLevel) => !isCutOff || level !== "ai";
     const level = isPlayable(settings.botLevel) ? settings.botLevel : "easy";
 
+    // A tap from before the first session waits for it.
+    const [queued, setQueued] = useState<"bots" | "friends" | null>(null);
+    useEffect(() => {
+        if (isLoading || !queued) return;
+        setQueued(null);
+        if (queued === "bots") void handlePlayBots();
+        else if (!isCutOff) void handleCreateRoom();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isLoading, queued]);
+
     const handlePlayBots = () => {
+        if (isLoading) {
+            return setQueued("bots");
+        }
         if (!isCutOff) {
             return handleCreateRoom({ fillWithBots: level });
         }
@@ -113,7 +133,9 @@ const Home: React.FC = () => {
     const activeRoom = isCutOff ? undefined : rooms?.find((room) => room.isCurrentRoom);
     const resume = activeRoom
         ? { label: "Back to your table", detail: activeRoom.id, go: () => navigate(`/room/${activeRoom.id}`) }
-        : localGame && {
+        : // Once it is known that there is no table to go back to, so that one does not replace the other
+          (isCutOff || hasLoaded) &&
+          localGame && {
               label: "Resume your game",
               detail: `${localGame.level === "expert" ? "Expert" : "Easy"} bots, offline`,
               go: () => navigate("/offline", { state: { resume: true } satisfies OfflineRequest }),
@@ -195,14 +217,19 @@ const Home: React.FC = () => {
                         onClick={() => setIsPickingSeal(true)}
                         className="press relative flex-shrink-0 rounded-2xl"
                     >
-                        <Seal playerUuid={userUuid} avatar={avatar} size={88} className="h-12 w-12 sm:h-[88px] sm:w-[88px]" />
+                        <Seal
+                            playerUuid={userUuid}
+                            avatar={avatar}
+                            size={88}
+                            className={cn("h-12 w-12 sm:h-[88px] sm:w-[88px]", isLoading && !avatar && "invisible")}
+                        />
                         <span className="absolute -bottom-1.5 -right-1.5 grid h-[22px] w-[22px] place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_0_0_2px_hsl(var(--background))]">
                             <Pencil aria-hidden="true" className="h-3 w-3" />
                         </span>
                     </button>
                     <div className="min-w-0 flex-1">
                         <p className="truncate text-xl font-semibold leading-tight tracking-[-0.01em] sm:text-[34px]">
-                            {username || "Guest"}
+                            {username || (isLoading ? "\u00a0" : "Guest")}
                         </p>
                         <p className="mt-1 flex items-center gap-2 text-sm leading-none text-muted-foreground sm:hidden">
                             <Brand height={15} />
@@ -270,7 +297,7 @@ const Home: React.FC = () => {
                     <button
                         type="button"
                         disabled={isBusy || isCutOff}
-                        onClick={() => handleCreateRoom()}
+                        onClick={() => (isLoading ? setQueued("friends") : handleCreateRoom())}
                         className="press flex min-h-[104px] items-center gap-3 rounded-3xl bg-[#e2a72b] py-3 pl-5 pr-4 text-left text-[#3b1d08] disabled:opacity-70 sm:flex-col sm:items-start sm:justify-between sm:p-6"
                     >
                         <span className="min-w-0 flex-1 sm:order-2 sm:flex-none">

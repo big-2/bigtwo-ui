@@ -154,7 +154,7 @@ const PostGameFeedback: React.FC<PostGameFeedbackProps> = ({
                             data-testid="feedback-submit"
                             onClick={submit}
                         >
-                            {isSending ? "Sending…" : "Send"}
+                            Send
                         </Button>
                     </div>
                 </div>

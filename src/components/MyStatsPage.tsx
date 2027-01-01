@@ -78,17 +78,24 @@ const PlayMix = ({ style }: { style: PlayerPlayStyle }) => {
 };
 
 const MyStatsPage = () => {
-    const { userUuid } = useSessionContext();
+    const { userUuid, isLoading } = useSessionContext();
     const [searchParams, setSearchParams] = useSearchParams();
     const filter = readFilter(searchParams.get("filter"));
-    const [stats, setStats] = useState<PlayerProfileStatsResponse | null>(null);
-    const [recentGames, setRecentGames] = useState<PlayerRecentGamesResponse | null>(null);
+    const [known] = useState(() => cachedStats(userUuid, filter));
+    const [stats, setStats] = useState<PlayerProfileStatsResponse | null>(known?.stats ?? null);
+    const [recentGames, setRecentGames] = useState<PlayerRecentGamesResponse | null>(known?.recentGames ?? null);
     const [status, setStatus] = useState<"loading" | "loaded" | "cached" | "failed">("loading");
     const [reviewing, setReviewing] = useState<string | null>(null);
 
     const load = useCallback(
         async (isCurrent: () => boolean) => {
             setStatus("loading");
+            // What is known already, until the new numbers are here
+            const cached = cachedStats(userUuid, filter);
+            if (cached) {
+                setStats(cached.stats);
+                setRecentGames(cached.recentGames);
+            }
             try {
                 const [loadedStats, loadedGames] = await Promise.all([
                     getMyProfileStats(filter),
@@ -102,7 +109,6 @@ const MyStatsPage = () => {
             } catch (error) {
                 console.error("Failed to load the stats:", error);
                 if (!isCurrent()) return;
-                const cached = cachedStats(userUuid, filter);
                 setStats(cached?.stats ?? null);
                 setRecentGames(cached?.recentGames ?? null);
                 setStatus(cached ? "cached" : "failed");
@@ -112,12 +118,13 @@ const MyStatsPage = () => {
     );
 
     useEffect(() => {
+        if (isLoading) return;
         let isCurrent = true;
         void load(() => isCurrent);
         return () => {
             isCurrent = false;
         };
-    }, [load]);
+    }, [isLoading, load]);
 
     const games = recentGames?.games ?? [];
     const summary = stats?.summary;
@@ -156,7 +163,7 @@ const MyStatsPage = () => {
                     <SettingsButton className="-mr-2.5 -ml-2 sm:hidden" />
                 </header>
 
-                {status === "loading" && !stats && <p className="px-1 text-muted-foreground">Loading your games…</p>}
+                {status === "loading" && !stats && <p role="status" className="late px-1 text-muted-foreground">Loading your games</p>}
                 {status === "failed" && (
                     <div role="alert" className="flex flex-wrap items-center gap-3 px-1">
                         <p>Your stats didn’t load.</p>

@@ -26,16 +26,19 @@ interface UseSessionReturn {
     validateCurrentSession: () => Promise<boolean>;
 }
 
+const readSession = () => (hasStoredSession() ? getStoredSession() : null);
+
 /**
  * Custom hook for JWT-based session management
  * Since JWT tokens are stateless, we only store them locally and let the server validate them
  */
 export const useSession = (): UseSessionReturn => {
-    const [session, setSession] = useState<UserSession | null>(null);
-    const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [session, setSession] = useState<UserSession | null>(readSession);
+    // A stored session is used at once. The first request finds out if the server still takes it.
+    const [isLoading, setIsLoading] = useState<boolean>(!session);
     const [error, setError] = useState<string | null>(null);
-    const [username, setUsername] = useState<string>('');
-    const [userUuid, setUserUuid] = useState<string>('');
+    const [username, setUsername] = useState<string>(session?.username ?? '');
+    const [userUuid, setUserUuid] = useState<string>(() => (session && extractSessionIdFromJWT(session.session_id)) || '');
     const [avatar, setAvatar] = useState<string | null>(() => localStorage.getItem(AVATAR_STORAGE_KEY));
 
     const createNewSession = useCallback(async () => {
@@ -65,38 +68,6 @@ export const useSession = (): UseSessionReturn => {
         setUserUuid('');
         console.log('Session cleared');
     }, []);
-
-    const initializeSession = useCallback(async () => {
-        try {
-            setIsLoading(true);
-            setError(null);
-
-            if (hasStoredSession()) {
-                const storedSession = getStoredSession();
-                if (storedSession) {
-                    // Optimistic approach: Assume stored session is valid
-                    // Let axios interceptor handle validation on first actual request
-                    setSession(storedSession);
-                    setUsername(storedSession.username);
-                    // Use session_id as the player identifier (extract from JWT payload)
-                    const sessionId = extractSessionIdFromJWT(storedSession.session_id);
-                    setUserUuid(sessionId || '');
-                    console.log('Found existing session for:', storedSession.username, '(will validate on first request)');
-                } else {
-                    console.log('Invalid stored session, creating a new one');
-                    await createNewSession();
-                }
-            } else {
-                console.log('No existing session found, creating a new one');
-                await createNewSession();
-            }
-        } catch (err) {
-            setError('Failed to initialize user session.');
-            console.error('Error initializing session:', err);
-        } finally {
-            setIsLoading(false);
-        }
-    }, [createNewSession]);
 
     const chooseAvatar = useCallback(async (nextAvatar: string) => {
         setAvatar(nextAvatar);
@@ -170,10 +141,9 @@ export const useSession = (): UseSessionReturn => {
         return () => window.removeEventListener('online', retry);
     }, [createNewSession]);
 
-    // Initialize session on mount
     useEffect(() => {
-        initializeSession();
-    }, [initializeSession]);
+        if (!readSession()) void createNewSession();
+    }, [createNewSession]);
 
     return {
         session,
