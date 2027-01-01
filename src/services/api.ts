@@ -15,6 +15,11 @@ import {
 
 const API_URL = getNormalizedApiUrl();
 
+// A connection that hangs has to fail, so that the app can say so.
+axios.defaults.timeout = 15_000;
+/** For answers the server plays out games to find. */
+const SLOW = { timeout: 60_000 };
+
 export type RoomResponse = components["schemas"]["RoomResponse"];
 
 export interface CurrentRoomResponse {
@@ -267,7 +272,7 @@ export const getCompletedGame = async (
 /** Null when the game can never be reviewed, such as games from before hands were saved. */
 export const getGameReview = async (gameId: string): Promise<GameReviewResponse | null> => {
     try {
-        const response = await axios.get<GameReviewResponse>(`${API_URL}/games/${gameId}/review`);
+        const response = await axios.get<GameReviewResponse>(`${API_URL}/games/${gameId}/review`, SLOW);
         return response.data;
     } catch (error) {
         if (axios.isAxiosError(error) && error.response?.status === 409) {
@@ -280,13 +285,16 @@ export const getGameReview = async (gameId: string): Promise<GameReviewResponse 
 
 /** Win chances for one turn. Slow: the moves are played out hundreds of times. */
 export const getTurnReview = async (gameId: string, sequence: number): Promise<TurnReviewResponse> => {
-    const response = await axios.get<TurnReviewResponse>(`${API_URL}/games/${gameId}/review/${sequence}`);
+    const response = await axios.get<TurnReviewResponse>(`${API_URL}/games/${gameId}/review/${sequence}`, SLOW);
     return response.data;
 };
 
 /** Slow, and may cover only some of the games: ask again until `games_to_check` is reached. */
 export const getMyTendencies = async (filter: ProfileStatsGameFilter = "all"): Promise<TendenciesResponse> => {
-    const response = await axios.get<TendenciesResponse>(`${API_URL}/player/me/tendencies`, { params: { filter } });
+    const response = await axios.get<TendenciesResponse>(`${API_URL}/player/me/tendencies`, {
+        params: { filter },
+        ...SLOW,
+    });
     return response.data;
 };
 

@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { SessionProvider } from "./contexts/SessionContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import { keepModel } from "./offline/model";
@@ -38,12 +39,14 @@ document.addEventListener("visibilitychange", () => {
 // The apps keep a second copy of the session, which has to be back before anything looks for one.
 void restoreSession().finally(() => {
     ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-        <BrowserRouter>
-            <SessionProvider>
-                <SettingsProvider>
-                    <App />
-                </SettingsProvider>
-            </SessionProvider>
-        </BrowserRouter>
+        <ErrorBoundary>
+            <BrowserRouter>
+                <SessionProvider>
+                    <SettingsProvider>
+                        <App />
+                    </SettingsProvider>
+                </SessionProvider>
+            </BrowserRouter>
+        </ErrorBoundary>
     );
 });
