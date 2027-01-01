@@ -45,6 +45,7 @@ export default {
   				foreground: 'hsl(var(--accent-foreground))'
   			},
   			low: 'hsl(var(--low))',
+  			sunken: 'hsl(var(--sunken))',
   			destructive: {
   				DEFAULT: 'hsl(var(--destructive))',
   				foreground: 'hsl(var(--destructive-foreground))'

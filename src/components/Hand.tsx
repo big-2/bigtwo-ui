@@ -17,6 +17,8 @@ interface HandProps {
     onSelect: (cards: string[]) => void;
     onReorder: (cards: string[]) => void;
     onFlick: () => void;
+    /** Phones: centres the rows. The buttons are below, so a hand down to one row stays at the bottom. */
+    isCentered: boolean;
 }
 
 const MOVE_THRESHOLD = 8;
@@ -44,7 +46,7 @@ interface Gesture {
  * Tap to pick in both layouts. In "rows", drag a card to move it. In "fan",
  * slide across cards to pick them and flick up to play.
  */
-const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate, onSelect, onReorder, onFlick }: HandProps) => {
+const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate, onSelect, onReorder, onFlick, isCentered }: HandProps) => {
     const container = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     const gesture = useRef<Gesture | null>(null);
@@ -65,20 +67,20 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
     const perRow = isSplit ? Math.ceil(cards.length / 2) : cards.length;
     const step = Math.min(sizes.maxStep, (width - sizes.width) / Math.max(1, perRow - 1));
     const rowHeight = sizes.height + (sizes.rowGap ?? 0);
-    // Keep the height of a full hand, so the buttons above do not move as cards leave.
-    const height = sizes.lift + sizes.height + (canSplit ? rowHeight : 0);
-    // With one row left, keep it next to the buttons rather than at the bottom.
+    const height = sizes.lift + sizes.height + (isSplit ? rowHeight : 0);
     const top = sizes.lift;
+
+    const countIn = (row: number) => (row ? cards.length - perRow : perRow);
+    const startOf = (row: number) => (isCentered ? (width - sizes.width - (countIn(row) - 1) * step) / 2 : 0);
 
     const slotOf = (index: number) => {
         const row = isSplit && index >= perRow ? 1 : 0;
-        return { x: (row ? index - perRow : index) * step, y: top + row * rowHeight };
+        return { x: startOf(row) + (row ? index - perRow : index) * step, y: top + row * rowHeight };
     };
 
     const indexAt = (x: number, y: number) => {
         const row = isSplit && y > top + sizes.height + (sizes.rowGap ?? 0) / 2 ? 1 : 0;
-        const inRow = row ? cards.length - perRow : perRow;
-        const column = Math.min(inRow - 1, Math.max(0, Math.floor(x / step)));
+        const column = Math.min(countIn(row) - 1, Math.max(0, Math.floor((x - startOf(row)) / step)));
         return row * perRow + column;
     };
 
@@ -242,13 +244,16 @@ const Hand = ({ cards, selected, focused, onCardFocus, layout, sizes, speedRate,
                                 transform: `translate(${x}px, ${y}px)`,
                                 transition: isDragged
                                     ? "none"
-                                    : `transform ${200 * speedRate}ms cubic-bezier(.2,.8,.2,1), background-color ${160 * speedRate}ms`,
-                                backgroundColor: selected.length > 0 && !isSelected ? "#d2d0c8" : "#fffdf8",
-                                boxShadow: isDragged
-                                    ? "0 10px 24px rgba(0,0,0,.4)"
-                                    : isFirstInRow
-                                      ? "none"
-                                      : "-10px 0 14px -8px rgba(0,0,0,.34)",
+                                    : `transform ${200 * speedRate}ms cubic-bezier(.2,.8,.2,1)`,
+                                backgroundColor: "#fffdf8",
+                                boxShadow: [
+                                    isSelected && "0 0 0 3px hsl(var(--low))",
+                                    isDragged
+                                        ? "0 10px 24px rgba(0,0,0,.4)"
+                                        : `${isFirstInRow ? 0 : -10}px 0 14px -8px rgba(0,0,0,${isFirstInRow ? 0 : 0.34})`,
+                                ]
+                                    .filter(Boolean)
+                                    .join(", "),
                             }}
                         >
                             <CardFace

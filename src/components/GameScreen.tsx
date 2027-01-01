@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp } from "lucide-react";
 import { useSettings } from "../contexts/SettingsContext";
 import { GameStart, useGame } from "../hooks/useGame";
@@ -12,7 +12,8 @@ import { FeedbackBotDifficulty } from "../types.feedback";
 import { beats, cardName, readHand, sortByRank, sortBySuit, suggestHands, withArticle } from "../utils/bigTwoHands";
 import { getTableSizes, TableSizes } from "../utils/tableSizes";
 import CardFace, { cardColour, rankLabel, SuitIcon } from "./CardFace";
-import { LatestGameReviewDialog } from "./GameReview";
+import GameOver from "./GameOver";
+import type { ReviewSource } from "./GameReview";
 import Hand from "./Hand";
 import PostGameFeedback from "./PostGameFeedback";
 import RoomHeader from "./RoomHeader";
@@ -31,17 +32,20 @@ interface GameScreenProps {
     connectionState: ConnectionState;
     notice: string | null;
     onReturnToLobby: () => void;
+    /** Deals again at once. Left out when other people have to agree first. */
+    onPlayAgain?: () => void;
     onExit: () => void;
     /**
-     * Set for a game against bots on this device. `onReturnToLobby` then starts another game,
-     * and `onExit` goes back to the list of games.
+     * Set for a game against bots on this device. `onExit` then goes back to the list of games.
      */
-    local?: { review: (dialog: { open: boolean; onOpenChange: (open: boolean) => void }) => ReactNode };
+    local?: { source: ReviewSource; gameId: string };
 }
 
 const LOW_CARD_COUNT = 4;
 // Long enough to see what was played before the turn moves on, even with animations off.
 const AUTO_PASS_DELAY_MS = 900;
+/** How long the winning play stays on the table before the results. */
+const WIN_PAUSE_MS = 1600;
 
 const TableCards = ({ cards, sizes, isPrevious }: { cards: string[]; sizes: TableSizes["play"]; isPrevious?: boolean }) => (
     <div className="flex" style={{ gap: Math.round(sizes.width / 13) }}>
@@ -88,7 +92,7 @@ const Opponent = ({ uuid, name, avatar, isBot, count, hasTurn, hasPassed, hasWon
     >
         <div
             data-seat={uuid}
-            className={cn("border-[3px] p-1 transition-colors", hasTurn ? "border-low" : "border-transparent")}
+            className={cn("relative border-[3px] p-1 transition-colors", hasTurn ? "border-low" : "border-transparent")}
             style={{ borderRadius: size * 0.26 + 3 }}
         >
             <Seal
@@ -96,28 +100,26 @@ const Opponent = ({ uuid, name, avatar, isBot, count, hasTurn, hasPassed, hasWon
                 avatar={avatar}
                 isBot={isBot}
                 size={size}
-                className={cn("transition-opacity", hasPassed && "opacity-30")}
+                className={cn("transition-opacity", hasPassed && "opacity-40")}
             />
+            <span
+                className={cn(
+                    "figures absolute -bottom-0.5 -right-3 min-w-[30px] rounded-[9px] px-1.5 text-center text-xl font-semibold leading-7 shadow-[0_0_0_3px_hsl(var(--background))]",
+                    hasWon || count < LOW_CARD_COUNT ? "bg-low text-background" : "bg-primary text-primary-foreground"
+                )}
+            >
+                {hasWon ? "Won" : count}
+            </span>
         </div>
-        <div className="mt-0.5 max-w-full truncate px-1 text-sm leading-[18px] text-muted-foreground">{name}</div>
-        <div className="flex h-[26px] items-center gap-[7px] max-[359px]:gap-1">
-            {hasWon ? (
-                <span className="text-sm text-low">Won</span>
-            ) : (
-                <>
-                    <span className="h-[17px] w-3 rounded-[3px] border-2 border-[#fdf8ec] bg-[#c5321f] shadow-[0_0_0_.5px_rgba(0,0,0,.35)]" />
-                    <span
-                        className={cn(
-                            "figures text-[21px] font-medium leading-[26px]",
-                            count < LOW_CARD_COUNT && "text-low"
-                        )}
-                    >
-                        {count}
-                    </span>
-                    {hasPassed && <span className="text-sm text-muted-foreground max-[359px]:text-xs">Passed</span>}
-                </>
+        <div
+            className={cn(
+                "mt-1 max-w-full truncate px-1 text-sm leading-[18px]",
+                hasPassed ? "text-muted-foreground" : "text-foreground"
             )}
+        >
+            {name}
         </div>
+        <div className="h-[18px] text-sm leading-[18px] text-muted-foreground">{hasPassed && "Passed"}</div>
     </div>
 );
 
@@ -133,6 +135,7 @@ const GameScreen = ({
     connectionState,
     notice,
     onReturnToLobby,
+    onPlayAgain,
     onExit,
     local,
 }: GameScreenProps) => {
@@ -152,10 +155,20 @@ const GameScreen = ({
     const [focused, setFocused] = useState<string | null>(null);
     const [isLeaving, setIsLeaving] = useState(false);
     const [isReviewing, setIsReviewing] = useState(false);
+    const [showsResults, setShowsResults] = useState(false);
 
     const sizes = getTableSizes(viewport.width, viewport.height, settings.layout);
     const isOver = winner !== null;
     const isMyTurn = turn === uuid && !isOver;
+
+    useEffect(() => {
+        if (!isOver) {
+            setShowsResults(false);
+            return;
+        }
+        const timer = window.setTimeout(() => setShowsResults(true), WIN_PAUSE_MS);
+        return () => window.clearTimeout(timer);
+    }, [isOver]);
     const canAct = isMyTurn && !game.isSending && connectionState === ConnectionState.CONNECTED;
 
     const pickedHand = useMemo(() => readHand(selected), [selected]);
@@ -307,7 +320,7 @@ const GameScreen = ({
             <p
                 aria-live="polite"
                 className={cn(
-                    "min-w-0 truncate font-medium leading-[30px] tracking-[-0.01em]",
+                    "min-w-0 truncate font-semibold leading-[30px] tracking-[-0.01em]",
                     sizes.isWide && viewport.height >= 720 ? "text-[26px]" : "text-[22px]"
                 )}
             >
@@ -378,29 +391,20 @@ const GameScreen = ({
         </div>
     );
 
-    const actionButton = "press rounded-xl border-[1.5px] text-[17px] font-medium";
+    const actionButton = "press rounded-[14px] border-[1.5px] text-[17px] font-semibold";
     const actions = (
         <div
             className={cn("flex gap-2", sizes.isInline ? "w-full flex-shrink-0" : sizes.isWide ? "min-w-[300px] flex-1" : "flex-shrink-0")}
-            style={{ height: sizes.button, maxWidth: sizes.isWide ? (viewport.height < 540 ? 300 : 440) : undefined }}
+            style={{ height: sizes.button, maxWidth: sizes.isWide && !isOver ? (viewport.height < 540 ? 300 : 440) : undefined }}
         >
             {isOver ? (
-                <>
-                    <button
-                        type="button"
-                        onClick={() => setIsReviewing(true)}
-                        className={cn(actionButton, "flex-1 border-secondary bg-secondary")}
-                    >
-                        Review my moves
-                    </button>
-                    <button
-                        type="button"
-                        onClick={onReturnToLobby}
-                        className={cn(actionButton, "flex-1 border-primary bg-primary text-primary-foreground")}
-                    >
-                        {local ? "Play again" : "Back to room"}
-                    </button>
-                </>
+                <button
+                    type="button"
+                    onClick={onPlayAgain ?? onReturnToLobby}
+                    className={cn(actionButton, "flex-1 border-primary bg-primary text-primary-foreground")}
+                >
+                    {onPlayAgain ? "Play again" : "Back to room"}
+                </button>
             ) : (
                 <>
                     <button
@@ -434,7 +438,7 @@ const GameScreen = ({
                         onClick={toggleSort}
                         aria-label={sortsBySuit ? "Sort by rank" : "Sort by suit"}
                         title={sortsBySuit ? "Sort by rank" : "Sort by suit"}
-                        className="press grid flex-shrink-0 place-items-center rounded-xl bg-secondary"
+                        className="press grid flex-shrink-0 place-items-center rounded-[14px] bg-secondary"
                         style={{ width: sizes.button }}
                     >
                         <ArrowDownUp className="h-5 w-5" />
@@ -443,6 +447,50 @@ const GameScreen = ({
             )}
         </div>
     );
+
+    const headerProps = {
+        backLabel: isOver ? (local ? "Back to your games" : "Back to room") : "Leave game",
+        onBack: isOver ? (local ? onExit : onReturnToLobby) : () => setIsLeaving(true),
+        connectionState,
+        notice,
+    };
+
+    if (isOver && showsResults) {
+        return (
+            <div
+                className="flex min-h-dvh flex-col px-5"
+                style={{ paddingBottom: `max(${viewport.height >= 720 ? 24 : 12}px, env(safe-area-inset-bottom))` }}
+            >
+                <div className="-mx-5">
+                    <RoomHeader {...headerProps} />
+                </div>
+                <GameOver
+                    standings={[uuid, ...opponents].map((player) => ({
+                        uuid: player,
+                        name: nameOf(player),
+                        avatar: avatars[player],
+                        isBot: botUuids.has(player),
+                        count: player === uuid ? hand.length : game.counts[player],
+                    }))}
+                    winner={winner}
+                    winningCards={table?.cards ?? []}
+                    roomId={roomId}
+                    local={local}
+                    feedback={!local && <PostGameFeedback feedback={feedback} />}
+                    isReviewing={isReviewing}
+                    onReviewingChange={setIsReviewing}
+                    action={actions}
+                />
+            </div>
+        );
+    }
+
+    // On phones the players sit in an arc: the one opposite goes up beside the header buttons,
+    // unless the header has something to say.
+    const isArc = !sizes.isWide && viewport.height >= 610;
+    const hasNotice = notice !== null || connectionState !== ConnectionState.CONNECTED;
+    const isSmallPlay = (table?.cards.length ?? 0) <= 3;
+    const playSizes = isSmallPlay ? sizes.smallPlay : sizes.play;
 
     return (
         <div
@@ -461,34 +509,32 @@ const GameScreen = ({
         >
             <h1 className="sr-only">Big Two game</h1>
             <div className={sizes.isWide ? "-mx-6" : "-mx-4"}>
-                <RoomHeader
-                    backLabel={isOver ? (local ? "Back to your games" : "Back to room") : "Leave game"}
-                    onBack={isOver ? (local ? onExit : onReturnToLobby) : () => setIsLeaving(true)}
-                    connectionState={connectionState}
-                    notice={notice}
-                />
+                <RoomHeader {...headerProps} />
             </div>
 
             <div
                 className={cn(
                     "grid flex-shrink-0 auto-cols-fr grid-flow-col",
                     // On wide screens the players share the top edge with the header buttons.
-                    sizes.isWide && "mx-auto w-[min(640px,70%)] -mt-9"
+                    sizes.isWide && "mx-auto w-[min(640px,70%)] -mt-9",
+                    isArc && "-mx-2",
+                    isArc && !hasNotice && "-mt-11"
                 )}
             >
-                {opponents.map((player) => (
-                    <Opponent
-                        key={player}
-                        uuid={player}
-                        name={nameOf(player)}
-                        avatar={avatars[player]}
-                        isBot={botUuids.has(player)}
-                        count={game.counts[player]}
-                        hasTurn={turn === player && !isOver}
-                        hasPassed={game.passed.includes(player) && !isOver}
-                        hasWon={winner === player}
-                        size={sizes.seal}
-                    />
+                {opponents.map((player, seat) => (
+                    <div key={player} className={cn("min-w-0", isArc && seat !== 1 && "mt-12")}>
+                        <Opponent
+                            uuid={player}
+                            name={nameOf(player)}
+                            avatar={avatars[player]}
+                            isBot={botUuids.has(player)}
+                            count={game.counts[player]}
+                            hasTurn={turn === player && !isOver}
+                            hasPassed={game.passed.includes(player) && !isOver}
+                            hasWon={winner === player}
+                            size={sizes.seal}
+                        />
+                    </div>
                 ))}
             </div>
 
@@ -497,23 +543,23 @@ const GameScreen = ({
                     <>
                         <div
                             className="relative"
-                            style={{ marginTop: viewport.height >= 740 ? Math.round(sizes.play.height * 0.36) : 0 }}
+                            style={{ marginTop: viewport.height >= 740 ? Math.round(playSizes.height * 0.36) : 0 }}
                         >
                             {game.previous.length > 0 && (
                                 <div
                                     aria-hidden="true"
                                     className={cn("absolute left-1/2 opacity-30", viewport.height < 740 && "hidden")}
                                     style={{
-                                        bottom: sizes.play.height * (sizes.isWide ? 0.48 : 0.64),
+                                        bottom: playSizes.height * (sizes.isWide ? 0.48 : 0.64),
                                         transform: "translateX(-50%) scale(.86)",
                                         transformOrigin: "50% 100%",
                                     }}
                                 >
-                                    <TableCards cards={game.previous} sizes={sizes.play} isPrevious />
+                                    <TableCards cards={game.previous} sizes={playSizes} isPrevious />
                                 </div>
                             )}
                             <div className="relative">
-                                <TableCards cards={table.cards} sizes={sizes.play} />
+                                <TableCards cards={table.cards} sizes={playSizes} />
                             </div>
                         </div>
                         <p className="mt-2 text-center text-[15px] leading-5 text-muted-foreground">{getCaption()}</p>
@@ -524,7 +570,6 @@ const GameScreen = ({
             </main>
 
             <section aria-label="Your hand" className="flex flex-shrink-0 flex-col gap-2 md:gap-3">
-                {isOver && !local && <PostGameFeedback feedback={feedback} />}
                 {sizes.isInline ? (
                     <div className="flex items-center gap-4">
                         {status}
@@ -543,7 +588,6 @@ const GameScreen = ({
                     <>
                         {status}
                         {suggestionRow}
-                        {actions}
                     </>
                 )}
                 <Hand
@@ -557,19 +601,11 @@ const GameScreen = ({
                     onSelect={select}
                     onReorder={setHandOrder}
                     onFlick={play}
+                    isCentered={!sizes.isWide}
                 />
+                {/* Within reach of a thumb */}
+                {!sizes.isWide && <div className="mt-1.5 flex flex-col">{actions}</div>}
             </section>
-
-            {local ? (
-                local.review({ open: isReviewing, onOpenChange: setIsReviewing })
-            ) : (
-                <LatestGameReviewDialog
-                    roomId={roomId}
-                    winner={winner}
-                    open={isReviewing}
-                    onOpenChange={setIsReviewing}
-                />
-            )}
 
             <Dialog open={isLeaving} onOpenChange={setIsLeaving}>
                 <DialogContent title="Leave the game?" className={cn(CENTERED_DIALOG, "gap-4")}>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { getCompletedGame, getGameReview, getMyRecentGames, getTurnReview } from "../services/api";
 import { GameReviewResponse, ReviewedTurn, TurnReviewResponse } from "../types.profile";
@@ -16,14 +17,14 @@ export interface ReviewSource {
     getTurnReview: (gameId: string, sequence: number) => Promise<TurnReviewResponse>;
 }
 
-const SERVER: ReviewSource = { getGameReview, getTurnReview };
+export const SERVER: ReviewSource = { getGameReview, getTurnReview };
 
 const STEP_MS = 800;
-const BUTTON = "press min-h-11 rounded-xl px-4 text-base font-medium disabled:opacity-40";
+const BUTTON = "press h-[54px] rounded-[14px] text-[17px] font-semibold disabled:opacity-40";
 
 const CARD_SIZES = {
     small: { className: "h-6 min-w-[30px] flex-row gap-0.5 rounded px-1 text-base", suit: 11 },
-    hand: { className: "h-[50px] w-[31px] flex-col gap-1 rounded-[5px] text-[21px]", suit: 14 },
+    hand: { className: "h-[46px] w-[26px] flex-col gap-1 rounded-[5px] text-[18px] md:h-[50px] md:w-[31px] md:text-[21px]", suit: 14 },
     table: { className: "h-[82px] w-[58px] flex-col gap-1.5 rounded-lg text-[32px]", suit: 24 },
 };
 
@@ -59,7 +60,12 @@ const Cards = ({
 const moveText = (cards: string[]) => (cards.length ? cardsText(cards) : "pass");
 
 const useSeatNames = (review: GameReviewResponse) =>
-    review.players.map((player, seat) => (seat === 0 ? "You" : player.display_name || `Player ${seat + 1}`));
+    review.players.map((player, seat) => {
+        if (seat === 0) return "You";
+        const name = player.display_name || `Player ${seat + 1}`;
+        // The seal already marks bots.
+        return player.is_bot ? name.replace(/ Bot$/, "") : name;
+    });
 
 const describeStep = ({ seat, move, isOver }: Board, name: string) => {
     const isYou = seat === 0;
@@ -78,13 +84,22 @@ interface TableProps {
     board: Board;
     winChance: number | null;
     isMistake?: boolean;
+    /** Phones show one table at a time. */
+    isShown: boolean;
 }
 
-const Table = ({ title, review, board, winChance, isMistake }: TableProps) => {
+const Table = ({ title, review, board, winChance, isMistake, isShown }: TableProps) => {
     const names = useSeatNames(review);
     return (
-        <section aria-label={title} className="flex min-w-0 flex-1 flex-col gap-4 rounded-2xl bg-card p-4 sm:p-5">
-            <div className="flex items-baseline justify-between gap-3">
+        <section
+            aria-label={title}
+            className={cn(
+                "flex min-w-0 flex-1 flex-col gap-3 bg-sunken px-4 py-4 max-md:-mx-4 md:gap-4 md:rounded-2xl md:bg-card md:p-5",
+                !isShown && "max-md:hidden"
+            )}
+        >
+            {/* On phones the two choices above the table say this */}
+            <div className="flex items-baseline justify-between gap-3 max-md:hidden">
                 <h3 className="text-xl font-semibold leading-tight">{title}</h3>
                 <p className="whitespace-nowrap text-muted-foreground">
                     <span className={cn("figures text-[32px] font-bold leading-none", isMistake ? "text-destructive" : "text-foreground")}>
@@ -131,7 +146,7 @@ const Table = ({ title, review, board, winChance, isMistake }: TableProps) => {
                     cards={board.hand}
                     raised={board.raised}
                     size="hand"
-                    className="flex-wrap justify-center gap-x-0.5 gap-y-3"
+                    className="flex-wrap justify-center gap-x-px gap-y-3 md:gap-x-0.5"
                 />
             </div>
         </section>
@@ -145,10 +160,13 @@ const RecentHands = ({ review, turn }: { review: GameReviewResponse; turn: Revie
         return <p className="text-muted-foreground">First move of the game.</p>;
     }
     return (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 md:gap-x-6">
             <span className="text-muted-foreground">Just played:</span>
-            {hands.map(({ seat, cards }) => (
-                <span key={cards.join()} className="flex items-center gap-2">
+            {hands.map(({ seat, cards }, index) => (
+                <span
+                    key={cards.join()}
+                    className={cn("flex items-center gap-2", index < hands.length - 1 && "max-md:hidden")}
+                >
                     {names[seat]}
                     <Cards cards={cards} size="small" className="gap-[3px]" />
                 </span>
@@ -227,6 +245,7 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
     );
     const [step, setStep] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
+    const [side, setSide] = useState<"made" | "other">("made");
     const turn: ReviewedTurn | undefined = turns[index];
     const { results, hasFailed, retry } = useTurnResults(source, gameId, turns, turn);
 
@@ -254,6 +273,7 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
 
     const show = (next: number) => {
         setIndex(next);
+        setSide("made");
         setStep(0);
         setIsPlaying(false);
     };
@@ -262,9 +282,10 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
     const made = moves[turn.sequence - 1].cards;
     const result: TurnReviewResponse | undefined = results[turn.sequence];
     const isMistake = result?.verdict === "mistake";
+    const otherName = turn.same_as_expert ? "Next best" : "Expert";
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-4 md:space-y-5">
             <p className="text-muted-foreground" role="status">
                 {outcome}{" "}
                 {checked < turns.length
@@ -272,24 +293,27 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
                     : `${mistakes === 0 ? "No" : mistakes} ${mistakes === 1 ? "mistake" : "mistakes"} in ${turns.length} ${turns.length === 1 ? "choice" : "choices"}.`}
             </p>
 
-            <nav aria-label="Your choices" className="flex flex-wrap gap-1.5">
+            <nav aria-label="Your choices" className="flex gap-1.5">
                 {turns.map(({ sequence }, i) => {
-                    const isBad = results[sequence]?.verdict === "mistake";
+                    const verdict = results[sequence]?.verdict;
+                    const move = moves[sequence - 1].cards;
                     return (
                         <button
                             key={sequence}
                             type="button"
                             aria-current={i === index}
+                            aria-label={`${move.length ? cardsText(move) : "Pass"}${verdict === "mistake" ? ", mistake" : ""}`}
+                            title={move.length ? cardsText(move) : "Pass"}
                             onClick={() => show(i)}
-                            className={cn(
-                                "press min-h-11 whitespace-nowrap rounded-xl px-3 text-base",
-                                i === index
-                                    ? "bg-primary font-medium text-primary-foreground"
-                                    : cn("bg-card", isBad ? "text-destructive" : "text-muted-foreground")
-                            )}
+                            className="press grid h-11 min-w-0 flex-1 items-center"
                         >
-                            {moves[sequence - 1].cards.length ? cardsText(moves[sequence - 1].cards) : "Pass"}
-                            {isBad && <span className="sr-only">, mistake</span>}
+                            <span
+                                className={cn(
+                                    "block rounded-full transition-colors",
+                                    i === index ? "h-3 shadow-[0_0_0_2px_hsl(var(--background)),0_0_0_4px_hsl(var(--foreground))]" : "h-1.5",
+                                    verdict === "mistake" ? "bg-low" : verdict ? "bg-muted-foreground/70" : "bg-border"
+                                )}
+                            />
                         </button>
                     );
                 })}
@@ -321,6 +345,36 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
 
             <RecentHands review={review} turn={turn} />
 
+            <div role="group" aria-label="Which move to show" className="flex gap-2 md:hidden">
+                {(
+                    [
+                        ["made", "You", made, result?.made_win_chance],
+                        ["other", otherName, turn.other, result?.other_win_chance],
+                    ] as const
+                ).map(([value, name, cards, chance]) => (
+                    <button
+                        key={value}
+                        type="button"
+                        aria-pressed={side === value}
+                        onClick={() => setSide(value)}
+                        className={cn(
+                            "press flex min-w-0 flex-1 flex-col justify-between gap-1 rounded-[18px] px-4 py-3 text-left",
+                            side === value ? "bg-primary text-primary-foreground" : "bg-card"
+                        )}
+                    >
+                        <span className="font-semibold leading-tight">
+                            {name}: {moveText(cards)}
+                        </span>
+                        <span className="text-[15px]">
+                            <span className="figures text-[30px] font-semibold leading-none">
+                                {chance === undefined ? "…" : `${Math.round(chance * 100)}%`}
+                            </span>{" "}
+                            to win
+                        </span>
+                    </button>
+                ))}
+            </div>
+
             <div className="flex flex-col gap-4 md:flex-row">
                 <Table
                     title={`You: ${moveText(made)}`}
@@ -328,39 +382,53 @@ const Replay = ({ source, gameId, review, sequence }: ReplayProps) => {
                     board={boardAt(review, turn, actualLine, step)}
                     winChance={result?.made_win_chance ?? null}
                     isMistake={isMistake}
+                    isShown={side === "made"}
                 />
                 <Table
-                    title={`${turn.same_as_expert ? "Next best" : "Expert"}: ${moveText(turn.other)}`}
+                    title={`${otherName}: ${moveText(turn.other)}`}
                     review={review}
                     board={boardAt(review, turn, turn.line, step)}
                     winChance={result?.other_win_chance ?? null}
+                    isShown={side === "other"}
                 />
-            </div>
-
-            <div className="flex justify-center gap-2">
-                <button type="button" className={cn(BUTTON, "bg-card")} disabled={index === 0} onClick={() => show(index - 1)}>
-                    Previous
-                </button>
-                <button
-                    type="button"
-                    className={cn(BUTTON, "min-w-32 bg-low font-semibold text-primary-foreground")}
-                    onClick={() => (isAtEnd ? show(index) : setIsPlaying(!isPlaying))}
-                >
-                    {isAtEnd ? "Start over" : isPlaying ? "Pause" : "Play both"}
-                </button>
-                <button
-                    type="button"
-                    className={cn(BUTTON, "bg-card")}
-                    disabled={index === turns.length - 1}
-                    onClick={() => show(index + 1)}
-                >
-                    Next
-                </button>
             </div>
 
             <p className="text-center text-sm text-muted-foreground">
                 Win chances use only what you could see at the time. Playing on uses the real cards.
             </p>
+
+            <div className="sticky bottom-0 -mx-4 flex justify-center gap-2 bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+                <button
+                    type="button"
+                    aria-label="Previous choice"
+                    title="Previous choice"
+                    className={cn(BUTTON, "grid w-14 place-items-center bg-card")}
+                    disabled={index === 0}
+                    onClick={() => show(index - 1)}
+                >
+                    <ChevronLeft className="h-6 w-6" />
+                </button>
+                <button
+                    type="button"
+                    className={cn(BUTTON, "min-w-0 flex-1 bg-low px-4 text-background md:max-w-64")}
+                    onClick={() => {
+                        if (isAtEnd) setStep(0);
+                        setIsPlaying(!isAtEnd && !isPlaying);
+                    }}
+                >
+                    {isAtEnd ? "Start over" : isPlaying ? "Pause" : "Watch it play out"}
+                </button>
+                <button
+                    type="button"
+                    aria-label="Next choice"
+                    title="Next choice"
+                    className={cn(BUTTON, "grid w-14 place-items-center bg-card")}
+                    disabled={index === turns.length - 1}
+                    onClick={() => show(index + 1)}
+                >
+                    <ChevronRight className="h-6 w-6" />
+                </button>
+            </div>
         </div>
     );
 };
@@ -427,8 +495,16 @@ interface ReviewDialogProps {
 /** Covers the page rather than replacing it, so reviewing right after a game keeps the player's seat. */
 export const ReviewDialog = ({ open, onOpenChange, ...game }: ReviewDialogProps & ReviewLoaderProps) => (
     <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent title="Game review" className="inset-0 rounded-none bg-background pt-[calc(var(--safe-top)+1rem)] text-foreground shadow-none sm:px-8">
-            <div className="-mx-4 flex-1 overflow-y-auto px-4 pb-6 sm:-mx-8 sm:px-8">
+        <DialogContent
+            title="Game review"
+            // Focus the dialog itself: a ring around the close button on opening looks like a mistake.
+            onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                (event.currentTarget as HTMLElement).focus();
+            }}
+            className="inset-0 rounded-none bg-background pb-0 pt-[calc(var(--safe-top)+1rem)] text-foreground shadow-none outline-none sm:px-8 sm:pb-0"
+        >
+            <div className="no-scrollbar -mx-4 flex-1 overflow-y-auto px-4 sm:-mx-8 sm:px-8">
                 <div className="mx-auto max-w-[1000px]">
                     <ReviewLoader {...game} />
                 </div>
@@ -478,21 +554,12 @@ export const LastGameReviewButton = ({ roomId }: { roomId: string }) => {
     return gameId && <GameReviewButton gameId={gameId} label="Review last game" />;
 };
 
-/** Review of the game that just ended here. The win message has no game id, so look the game up. */
-export const LatestGameReviewDialog = ({
-    roomId,
-    winner,
-    ...dialog
-}: ReviewDialogProps & { roomId: string; winner: string | null }) => (
-    <ReviewDialog
-        {...dialog}
-        findGameId={async () => {
-            const [latest] = (await getMyRecentGames(1)).games;
-            const game = latest && (await getCompletedGame(latest.game_id));
-            if (!game || game.room_id !== roomId || game.winner_uuid !== winner) {
-                throw new Error("The finished game is not saved yet");
-            }
-            return game.game_id;
-        }}
-    />
-);
+/** The game that just ended in a room. The win message has no game id, so look the game up. */
+export const findFinishedGame = async (roomId: string, winner: string) => {
+    const [latest] = (await getMyRecentGames(1)).games;
+    const game = latest && (await getCompletedGame(latest.game_id));
+    if (!game || game.room_id !== roomId || game.winner_uuid !== winner) {
+        throw new Error("The finished game is not saved yet");
+    }
+    return game.game_id;
+};

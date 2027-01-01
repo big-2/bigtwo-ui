@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { BOT_SEAL_ID } from "../data/seals";
 import type { GameRecord, Level } from "../offline/engine/record";
-import { chooseExpert, reviewGame, reviewTurn } from "../offline/engineClient";
+import { chooseExpert, reviewTurn } from "../offline/engineClient";
 import { deal, LocalGame, PLAYER_IDS } from "../offline/localGame";
 import { keepModel } from "../offline/model";
+import { cardsLeft, reviewSource } from "../offline/reviewSource";
 import { loadGames, saveGame } from "../offline/storage";
 import { subscribeToSync, syncCount, syncGames } from "../offline/sync";
 import { ConnectionState } from "../services/websocket-reconnect";
-import { ReviewDialog, type ReviewSource } from "./GameReview";
+import { ReviewDialog } from "./GameReview";
 import GameScreen from "./GameScreen";
 import RoomHeader from "./RoomHeader";
 import { BOT_LEVELS } from "./RoomLobby";
@@ -22,31 +23,11 @@ const LEVELS = BOT_LEVELS.filter((level): level is { value: Level; label: string
 
 const levelName = (level: Level) => LEVELS.find(({ value }) => value === level)!.label;
 const cardCount = (count: number) => `${count} ${count === 1 ? "card" : "cards"}`;
-/** Cards the person had left after the recorded moves. */
-const cardsLeft = ({ hands, moves }: GameRecord) => {
-    const opener = hands.findIndex((hand) => hand.includes(0));
-    return moves.reduce((left, move, i) => ((opener + i) % 4 === 0 ? left - move.length : left), 13);
-};
 
-const reviewSource = (record: GameRecord): ReviewSource => ({
-    getGameReview: () => reviewGame(record),
-    getTurnReview: (_, sequence) => reviewTurn(record, sequence),
-});
-
-const LocalReview = ({
-    record,
-    open,
-    onOpenChange,
-}: {
-    record: GameRecord;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-}) => {
-    const source = useMemo(() => reviewSource(record), [record]);
-    return (
-        <ReviewDialog open={open} onOpenChange={onOpenChange} source={source} findGameId={async () => record.id} />
-    );
-};
+export interface OfflineRequest {
+    level?: Level;
+    resume?: boolean;
+}
 
 interface PlayingProps {
     game: LocalGame;
@@ -57,6 +38,7 @@ interface PlayingProps {
 
 const Playing = ({ game, notice, onPlayAgain, onExit }: PlayingProps) => {
     const [initialGame] = useState(() => game.gameStart());
+    const local = useMemo(() => ({ gameId: game.record.id, source: reviewSource(game.record) }), [game]);
 
     // After the screen's own effects, so that it is listening when the first bot moves.
     useEffect(() => {
@@ -76,18 +58,21 @@ const Playing = ({ game, notice, onPlayAgain, onExit }: PlayingProps) => {
             botDifficultyByUuid={Object.fromEntries(BOTS.map((bot) => [bot, game.record.level]))}
             connectionState={ConnectionState.CONNECTED}
             notice={notice}
-            onReturnToLobby={onPlayAgain}
+            onReturnToLobby={onExit}
+            onPlayAgain={onPlayAgain}
             onExit={onExit}
-            local={{ review: (dialog) => <LocalReview record={game.record} {...dialog} /> }}
+            local={local}
         />
     );
 };
 
 const OfflinePage = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const [game, setGame] = useState<LocalGame | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [reviewing, setReviewing] = useState<GameRecord | null>(null);
+    const reviewingSource = useMemo(() => reviewing && reviewSource(reviewing), [reviewing]);
     // A sync can add and mark games, so the list is read again after one.
     useSyncExternalStore(subscribeToSync, syncCount);
     const saved = game ? null : loadGames();
@@ -113,6 +98,22 @@ const OfflinePage = () => {
             })
         );
     };
+
+    // The home page sends a level to deal, or asks to go on with the unfinished game.
+    const request = location.state as OfflineRequest | null;
+    useEffect(() => {
+        if (!request) return;
+        // Forget the request first, so that going back or refreshing does not repeat it
+        navigate(location.pathname, { replace: true, state: null });
+        const { current } = loadGames();
+        if (request.resume && current) {
+            open(current);
+        } else if (request.level && !current) {
+            // With a game to resume, the page explains that a new one replaces it.
+            open(deal(request.level));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [request]);
 
     return (
         <>
@@ -238,7 +239,12 @@ const OfflinePage = () => {
                 </div>
             )}
             {reviewing && !game && (
-                <LocalReview record={reviewing} open onOpenChange={(isOpen) => !isOpen && setReviewing(null)} />
+                <ReviewDialog
+                    open
+                    onOpenChange={(isOpen) => !isOpen && setReviewing(null)}
+                    source={reviewingSource!}
+                    findGameId={async () => reviewing.id}
+                />
             )}
         </>
     );

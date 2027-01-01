@@ -6,6 +6,8 @@ export type HandLayout = "rows" | "fan";
 export type GameSpeed = "slow" | "normal" | "fast" | "instant";
 export type TableColour = "jade" | "ink" | "lacquer" | "porcelain";
 
+export type BotLevel = "easy" | "ai" | "expert";
+
 export interface GameSettings {
     layout: HandLayout;
     suggestHands: boolean;
@@ -13,16 +15,26 @@ export interface GameSettings {
     autoPass: boolean;
     speed: GameSpeed;
     table: TableColour;
+    /** The bots last played from the home page. */
+    botLevel: BotLevel;
 }
 
 /** Multiplies every in-game animation and pause. 0 turns them off. */
 const SPEED_RATES: Record<GameSpeed, number> = { slow: 1.8, normal: 1, fast: 0.6, instant: 0 };
 const LAYOUTS: HandLayout[] = ["rows", "fan"];
+const BOT_LEVELS: BotLevel[] = ["easy", "ai", "expert"];
 const TABLES: TableColour[] = ["jade", "ink", "lacquer", "porcelain"];
 
 // index.html reads the same key to set the table colour before first paint.
 const SETTINGS_KEY = "bigtwo.settings";
-const DEFAULT_SETTINGS: GameSettings = { layout: "rows", suggestHands: true, autoPass: false, speed: "normal", table: "jade" };
+const DEFAULT_SETTINGS: GameSettings = {
+    layout: "rows",
+    suggestHands: true,
+    autoPass: false,
+    speed: "normal",
+    table: "jade",
+    botLevel: "easy",
+};
 
 /** Carries over choices made before the settings were merged. */
 const loadLegacySettings = (): Partial<GameSettings> => {
@@ -43,6 +55,7 @@ const loadSettings = (): GameSettings => {
             autoPass: typeof saved.autoPass === "boolean" ? saved.autoPass : DEFAULT_SETTINGS.autoPass,
             speed: saved.speed && saved.speed in SPEED_RATES ? saved.speed : DEFAULT_SETTINGS.speed,
             table: TABLES.includes(saved.table!) ? saved.table! : DEFAULT_SETTINGS.table,
+            botLevel: BOT_LEVELS.includes(saved.botLevel!) ? saved.botLevel! : DEFAULT_SETTINGS.botLevel,
         };
     } catch {
         return DEFAULT_SETTINGS;
