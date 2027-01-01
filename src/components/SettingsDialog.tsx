@@ -182,7 +182,7 @@ const SettingsDialog = ({ open, onOpenChange }: SettingsDialogProps) => {
                     </dl>
                 </details>
 
-                <AccountSettings />
+                <AccountSettings onLeave={() => onOpenChange(false)} />
             </DialogContent>
         </Dialog>
     );

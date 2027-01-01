@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useOnline } from "../hooks/useOnline";
 import { cn } from "../lib/utils";
 import { deleteMyData, linkDevice } from "../services/account";
@@ -137,7 +138,7 @@ const TITLES: Record<Panel, string> = {
 };
 
 /** The settings that change who this device is. All of them need the server. */
-const AccountSettings = () => {
+const AccountSettings = ({ onLeave }: { onLeave: () => void }) => {
     const isOnline = useOnline();
     const [panel, setPanel] = useState<Panel | null>(null);
     const canUse = isOnline && !!getSessionId();
@@ -159,6 +160,9 @@ const AccountSettings = () => {
                 </button>
             ))}
             {!canUse && <p className="text-sm text-muted-foreground">These need a connection.</p>}
+            <Link to="/privacy" onClick={onLeave} className="press flex min-h-11 items-center">
+                Privacy
+            </Link>
             <Dialog open={panel !== null} onOpenChange={(open) => !open && setPanel(null)}>
                 {panel && (
                     <DialogContent

@@ -18,6 +18,7 @@ import {
 } from "./components/SeoPages";
 import MyStatsPage from "./components/MyStatsPage";
 import OfflinePage from "./components/OfflinePage";
+import PrivacyPage from "./components/PrivacyPage";
 import { cn } from "./lib/utils";
 
 const RoomPage: React.FC<{ username: string }> = ({ username }) => {
@@ -68,6 +69,7 @@ const App: React.FC = () => {
                     <Route path="/choh-dai-di" element={<ChohDaiDiPage />} />
                     <Route path="/capsa-banting" element={<CapsaBantingPage />} />
                     <Route path="/me/stats" element={<MyStatsPage />} />
+                    <Route path="/privacy" element={<PrivacyPage />} />
                     <Route path="/offline" element={<OfflinePage />} />
                     <Route path="/room/:roomId" element={<RoomPage username={username} />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
